@@ -1344,6 +1344,7 @@ function renderReview() {
     const d = s.kind === "new" && here ? distKm(here, s) : null;
     return `<div class="subCard" data-sid="${escapeHtml(s.id)}">
       <div class="hd">${s.kind === "new" ? "🕌 مسجد جديد: " : "⏰ تعديل أوقات: "}${escapeHtml(old ? old.name : s.name)}</div>
+      ${old && s.name && s.name !== old.name ? `<div class="meta">✏️ الاسم المقترح: <b>${escapeHtml(s.name)}</b></div>` : ""}
       <div class="meta">${new Date(s.created_at).toLocaleString("ar-u-nu-latn", { dateStyle: "short", timeStyle: "short" })}${d !== null ? " · على بعد " + fmtDist(d) + " منك" : ""}</div>
       <table>${old ? '<tr><td></td><td class="meta">الحالي</td><td class="meta">المقترح</td></tr>' : ""}${rows}</table>
       ${s.kind === "new" ? `<button data-map="${s.lat},${s.lng}">🗺 رؤية الموقع على الخريطة</button>` : ""}
@@ -1372,7 +1373,7 @@ async function reviewSub(id, approve) {
     if (approve && s.kind === "times") {
       // نتأكد أن المسجد موجود في القاعدة بأوقاته الجديدة (بعض المساجد كانت في ملف التطبيق فقط)
       const m = baseMosques.find(x => x.id === s.mosque_id);
-      if (m && hasPos(m)) await publishMosque({ ...m, prayers: s.prayers, jumuah: s.jumuah });
+      if (m && hasPos(m)) await publishMosque({ ...m, prayers: s.prayers, jumuah: s.jumuah, name: s.name || m.name });
     }
     await adminFetch(`/rest/v1/mosque_submissions?id=eq.${encodeURIComponent(id)}`, { method: "PATCH",
       headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: approve ? "approved" : "rejected" }) });
@@ -1585,6 +1586,8 @@ function unnamedNear() {
   }
   return nearUnnamed;
 }
+// اسم مؤقت وضعناه لمساجد الخريطة التي بلا اسم
+const tempName = m => m.name === "مسجد بلا اسم" || /^مسجد قرب /.test(m.name || "");
 const mosqueLabel = m => m.name === "مسجد بلا اسم" || unnamedNear().has(m.id) ? `مسجد بلا اسم · ${districtOf(m)}` : m.name;
 let openGrps = new Set();
 function renderMosqueList() {
@@ -1689,7 +1692,7 @@ function renderEdit(id, newPos) {
   const unkBox = (i, on) => `<span class="unk" data-u="${i}"><input type="checkbox" id="fU${i}" ${on ? "checked" : ""}>لا أعرف</span>`;
   $("sheetTitle").textContent = isNew ? "مسجد جديد" : "تعديل الأوقات";
   $("sheetBody").innerHTML = `<div class="form" style="display:flex;flex-direction:column;gap:8px">
-    <label>اسم المسجد ${isMine ? `<input type="text" id="fName" value="${m ? escapeHtml(m.name) : ""}" placeholder="مثلاً: مسجد النور">` : `<b>${escapeHtml(m.name)}</b>`}</label>
+    <label>اسم المسجد <input type="text" id="fName" value="${m && !tempName(m) ? escapeHtml(m.name) : ""}" placeholder="${m && tempName(m) ? "اكتب اسمه إن كنت تعرفه" : "مثلاً: مسجد النور"}"></label>
     <div class="hint2">لا تعرف كل الأوقات؟ اكتب ما تعرفه واختر «لا أعرف» للباقي، ويقرّبه التطبيق من أقرب مسجد أو بالحساب.</div>
     ${prayers.map((p, i) => `<label for="fT${i}">${PRAYER_LABELS[i]}<span class="tRow">${canUnk(i) ? unkBox(i, p.approx) : ""}<input type="time" id="fT${i}" value="${p.approx ? "" : p.iqama}"></span></label>` + (i === 3 ? `
       <label>المغرب بعد الغروب بـ<span><input type="number" id="fOff" min="0" max="60" inputmode="numeric" style="width:4.5em"
@@ -1754,10 +1757,12 @@ function renderEdit(id, newPos) {
   $("fSave").onclick = async () => {
     const vals = PRAYER_LABELS.map((_, i) => $("fT" + i).value);
     const j = $("fJ").value;
-    const name = isMine ? $("fName").value.trim() : m.name;
+    // الاسم قابل للتصحيح في كل المساجد؛ إن تُرك فارغاً يبقى الاسم الحالي
+    const name = $("fName").value.trim() || (m ? m.name : "");
     if (!name) { $("fMsg").textContent = "اكتب اسم المسجد."; return; }
     const unk = PRAYER_LABELS.map((_, i) => isUnk(i)), unkJ = isUnk("J");
-    if (unk.every(Boolean)) { $("fMsg").textContent = "اكتب وقت صلاة واحدة على الأقل."; return; }
+    // مسجد جديد يحتاج وقتاً واحداً على الأقل؛ أما المسجد الموجود فيمكن تصحيح اسمه وحده وأوقاته مجهولة
+    if (unk.every(Boolean) && (isNew || m.mine)) { $("fMsg").textContent = "اكتب وقت صلاة واحدة على الأقل."; return; }
     if (!vals.every((v, i) => unk[i] || validTime(v)) || !(unkJ || validTime(j))) {
       $("fMsg").textContent = "أكمل الأوقات، أو اختر «لا أعرف» للصلاة التي لا تعرف وقتها."; return;
     }
@@ -1784,7 +1789,7 @@ function renderEdit(id, newPos) {
     } else if (m.mine) {
       myMosques = myMosques.map(x => x.id === m.id ? { ...x, name, lat: pos.lat, lng: pos.lng, prayers: ps, jumuah: jv } : x);
     } else {
-      overrides[m.id] = { prayers: ps, jumuah: jv };
+      overrides[m.id] = { prayers: ps, jumuah: jv, ...(name !== m.name ? { name } : {}) };
       store.set("overrides", overrides);
     }
     store.set("myMosques", myMosques);
@@ -1795,7 +1800,7 @@ function renderEdit(id, newPos) {
       if (admin) {
         // المشرف: ينشر مباشرة بنفس رقم المسجد، ثم يُزال من "مساجدي" لأنه صار عاماً
         try {
-          const pub = target ? { ...target } : { ...baseMosques.find(x => x.id === m.id), prayers: ps, jumuah: jv };
+          const pub = target ? { ...target } : { ...baseMosques.find(x => x.id === m.id), prayers: ps, jumuah: jv, name };
           await publishMosque(pub);
           if (target) { myMosques = myMosques.filter(x => x.id !== target.id); store.set("myMosques", myMosques); }
           else { delete overrides[m.id]; store.set("overrides", overrides); }
@@ -1806,7 +1811,7 @@ function renderEdit(id, newPos) {
       }
       const sub = target
         ? { kind: "new", name, lat: target.lat, lng: target.lng, prayers: ps, jumuah: jv }
-        : { kind: "times", mosque_id: m.id, name: m.name, prayers: ps, jumuah: jv };
+        : { kind: "times", mosque_id: m.id, name, prayers: ps, jumuah: jv };
       shareMsg = (await submitSuggestion(sub))
         ? "شكراً، أُرسل للمراجعة وسيظهر للجميع بعد اعتماده."
         : "حُفظ على جوالك، لكن تعذّر الإرسال للمراجعة (تحقق من الإنترنت وأعد الحفظ لاحقاً).";
