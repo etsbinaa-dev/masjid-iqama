@@ -1590,6 +1590,8 @@ function unnamedNear() {
 const tempName = m => m.name === "مسجد بلا اسم" || /^مسجد قرب /.test(m.name || "");
 const mosqueLabel = m => m.name === "مسجد بلا اسم" || unnamedNear().has(m.id) ? `مسجد بلا اسم · ${districtOf(m)}` : m.name;
 let openGrps = new Set();
+let contrib = store.get("contribMosques", []);
+function addContrib(id) { if (id && !contrib.includes(id)) { contrib = [...contrib, id]; store.set("contribMosques", contrib); } }
 function renderMosqueList() {
   const q = normAr($("mSearch") ? $("mSearch").value : "");
   const all = allMosques().map(m => ({ m, d: here && hasPos(m) ? distKm(here, m) : null }))
@@ -1618,10 +1620,13 @@ function renderMosqueList() {
     html = found.length ? found.map(row).join("") : '<div class="mEmpty">لا يوجد مسجد بهذا الاسم</div>';
   } else {
     const fav = all.filter(x => favs.includes(x.m.id));
-    const rest = all.filter(x => !favs.includes(x.m.id));
+    const isContrib = x => !favs.includes(x.m.id) && (contrib.includes(x.m.id) || x.m.mine || x.m.edited);
+    const mineList = all.filter(isContrib);
+    const rest = all.filter(x => !favs.includes(x.m.id) && !isContrib(x));
     // المسجد المختار يدوياً يبقى ظاهراً دائماً
     const shown = showAllMosques ? rest : rest.filter((x, i) => i < NEAR_COUNT || isSel(x.m));
     if (fav.length) html += '<div class="mSection">المفضلة</div>' + fav.map(row).join("");
+    if (mineList.length) html += '<div class="mSection">أضفتُها أو عدّلتُها</div>' + mineList.map(row).join("");
     if (showAllMosques) {
       // كل المساجد مقسّمة حسب المقاطعات: مقاطعتك أولاً ثم الأقرب، وكل قسم يُفتح بالضغط عليه
       const groups = new Map();
@@ -1793,6 +1798,8 @@ function renderEdit(id, newPos) {
       store.set("overrides", overrides);
     }
     store.set("myMosques", myMosques);
+    // نتذكّر المساجد التي أضفتها أو عدّلتها (حتى بعد نشرها للجميع) لتظهر في قسم «أضفتُها أو عدّلتُها»
+    addContrib(isNew ? myMosques[myMosques.length - 1].id : m.id);
     let shareMsg = "";
     if ($("fShare").checked) {
       $("fSave").disabled = true; $("fMsg").textContent = "جارٍ الإرسال…";
