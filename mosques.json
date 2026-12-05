@@ -17,16 +17,16 @@
         },
         {
           "name": "العصر",
-          "iqama": "17:00"
+          "iqama": "17:45"
         },
         {
           "name": "المغرب",
           "iqama": "18:46",
-          "after_sunset": 5
+          "after_sunset": 10
         },
         {
           "name": "العشاء",
-          "iqama": "20:30"
+          "iqama": "20:15"
         }
       ],
       "jumuah": "14:00",
@@ -49,16 +49,16 @@
         },
         {
           "name": "العصر",
-          "iqama": "17:00"
+          "iqama": "17:45"
         },
         {
           "name": "المغرب",
           "iqama": "18:46",
-          "after_sunset": 5
+          "after_sunset": 10
         },
         {
           "name": "العشاء",
-          "iqama": "20:30"
+          "iqama": "20:15"
         }
       ],
       "jumuah": "13:30",
@@ -81,16 +81,16 @@
         },
         {
           "name": "العصر",
-          "iqama": "17:00"
+          "iqama": "17:45"
         },
         {
           "name": "المغرب",
           "iqama": "18:46",
-          "after_sunset": 5
+          "after_sunset": 10
         },
         {
           "name": "العشاء",
-          "iqama": "20:45"
+          "iqama": "20:15"
         }
       ],
       "jumuah": "14:00",
@@ -113,16 +113,16 @@
         },
         {
           "name": "العصر",
-          "iqama": "17:00"
+          "iqama": "17:45"
         },
         {
           "name": "المغرب",
           "iqama": "18:46",
-          "after_sunset": 5
+          "after_sunset": 10
         },
         {
           "name": "العشاء",
-          "iqama": "20:30"
+          "iqama": "20:15"
         }
       ],
       "jumuah": "14:30",
