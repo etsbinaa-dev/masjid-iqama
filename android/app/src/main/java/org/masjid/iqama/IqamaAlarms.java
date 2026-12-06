@@ -123,6 +123,16 @@ public final class IqamaAlarms {
         return PendingIntent.getBroadcast(c, a.optInt("id"), intent, flags);
     }
 
+    /** التنبيه المحفوظ بهذا الرقم (أو null). */
+    static JSONObject find(Context c, int id) {
+        JSONArray alarms = load(c);
+        for (int i = 0; i < alarms.length(); i++) {
+            JSONObject a = alarms.optJSONObject(i);
+            if (a != null && a.optInt("id") == id) return a;
+        }
+        return null;
+    }
+
     private static JSONArray load(Context c) {
         try {
             return new JSONArray(prefs(c).getString(KEY, "[]"));

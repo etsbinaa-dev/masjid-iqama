@@ -789,7 +789,7 @@ function render() {
     return `<div class="pit ${cls}"><span class="n">${pic(p)}${p.name}${az(p)}</span><span class="t">${ap}${fmt12(p.iqama)}</span></div>`;
   }).map((h, i) => i === 0 && cfg.sunrise ? h + `<div class="sunrise">الشروق ${fmt12(cfg.sunrise)}</div>` : h).join("");
   const listDay = nx.index === -1 ? tmr : now;
-  $("jumuahLine").textContent = cfg.travel ? "الأذان محسوب لموقعك، والإقامة تقريبية"
+  $("jumuahLine").textContent = cfg.travel ? "الأذان محسوب لموقعك، والإقامة تقريبية · التنبيهات متوقفة حتى رجوعك"
     // بعد العشاء نوضّح أن الجدول لأوقات الغد ونسمّي يومه؛ والجمعة تظهر في الجدول نفسه يوم الجمعة فقط
     : nx.index === -1 ? `أوقات الغد (${tmr.toLocaleDateString("ar", { weekday: "long" })})` : "";
   // صلاة لها مسجد معيّن وأنت بعيد عنه: نوضّح أن وقتها من مسجدك المعتاد
@@ -1987,7 +1987,8 @@ function buildAlarms(c = cfg) {
 // وإن كان التنبيه مضبوطاً قبل الإقامة بأكثر من ذلك فالفحص قبل التنبيه بـ5 دقائق حتى يسبقه دائماً
 function buildAutoPlan(alarms) {
   // المسجد المختار يدوياً بلا مساجد معيّنة: لا شيء يتغيّر بالموقع
-  if (currentWhy === "travel" || (currentWhy === "fixed" && !hasPins())) return { variants: [], checks: [] };
+  // (في السفر نرسل مساجد المدينة أيضاً: الفحص قبل الصلاة يرى أنك بعيد فيُبقي التنبيه متوقفاً، ويعيده حين ترجع)
+  if (currentWhy === "fixed" && !hasPins()) return { variants: [], checks: [] };
   // التنبيه والتطبيق مغلق يختار الأقرب بالمسافة؛ نرسل له أقرب 80 مسجداً لآخر موقع (تكفي للتنقل داخل المدينة،
   // وتتجدد كلما فُتح التطبيق) حتى لا تكبر البيانات مع مئات المساجد
   const all = allMosques(), pool = all.filter(hasPos);
@@ -2108,6 +2109,14 @@ async function ensureFajrAdhan() {
     fajrAdhanReady = true;
   } catch {}
 }
+function travelPausedAlarms() {
+  let base = null;
+  for (const m of allMosques()) if (hasPos(m) && here) { const d = distKm(here, m); if (!base || d < base.d) base = { m, d }; }
+  if (!base) return [];
+  const b = base.m;
+  return buildAlarms(applyPins({ mosqueName: b.name, prayers: b.prayers, jumuah: b.jumuah, jumApprox: b.jumApprox, lat: b.lat, lng: b.lng }, b))
+    .map(a => ({ ...a, off: true }));
+}
 async function scheduleAll() {
   if (!Alarm) { $("notifyStatus").textContent = "التنبيهات تعمل داخل تطبيق الجوال فقط."; return; }
   try {
@@ -2123,11 +2132,14 @@ async function scheduleAll() {
     // الصوت يعمل حتى دون إذن الإشعارات، لكن الإشعار المكتوب يحتاجه
     const granted = await askPermission();
     await ensureFajrAdhan();
-    const alarms = buildAlarms(), plan = buildAutoPlan(alarms);
+    // في السفر: تنبيهات أقرب مسجد مسجّل لكن «متوقفة» (off)، فلا ترنّ حتى يرى الفحص قبل الصلاة أنك رجعت قرب مساجدك
+    const alarms = currentWhy === "travel" ? travelPausedAlarms() : buildAlarms(), plan = buildAutoPlan(alarms);
     await Alarm.schedule({ alarms: alarms.concat(plan.checks, buildSilentPlan()), variants: plan.variants });
     refreshBgLoc();
     try { await scheduleAdhkarReminders(); } catch {}
-    if (granted) {
+    if (currentWhy === "travel") {
+      $("notifyStatus").textContent = "أنت مسافر: تنبيهات الإقامة متوقفة، وتعود وحدها عند رجوعك قرب مساجدك.";
+    } else if (granted) {
       $("notifyStatus").textContent = "سيرنّ التطبيق قبل كل إقامة حسب الدقائق المختارة، حتى في الوضع الصامت.";
     } else {
       $("settingsBox").open = true;
@@ -2310,6 +2322,7 @@ async function refreshBgStat() {
       noloc: "لم يتم: تعذّر تحديد الموقع (والتنبيه بقي على آخر مسجد)",
       novariant: "لم يتم: لا مساجد محفوظة (افتح التطبيق مرة)",
       noalarm: "لم يتم: هذه الصلاة غير مفعّلة",
+      travel: `أنت مسافر (أقرب مسجد على بعد ${Math.round((r.dist || 0) / 1000)} كم): التنبيه متوقف حتى رجوعك`,
       error: "حدث خطأ"
     }[r.outcome] || r.outcome);
   }

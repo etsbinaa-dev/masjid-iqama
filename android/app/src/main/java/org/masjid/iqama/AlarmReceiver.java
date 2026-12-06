@@ -82,6 +82,8 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
         // حماية: لا يرنّ نفس التنبيه مرتين خلال دقيقة
+        // تنبيه متوقف (أثناء السفر): لا صوت ولا إشعار، والموعد القادم مجدول أعلاه
+        if (a.optBoolean("off", false)) return;
         synchronized (lastFired) {
             Long last = lastFired.get(a.optInt("id"));
             if (last != null && now - last < 60_000L) return;

@@ -29,6 +29,8 @@ final class LocationCheck {
     // آخر موقع معروف لا نعتمده إن كان أقدم من 20 دقيقة (كان 3 ساعات فيختار مسجد البيت وأنت خارجه)
     private static final long MAX_AGE_MS = 20 * 60 * 1000L;
     private static final String PREFS = "iqama_bg";
+    // أبعد من 10 كم عن كل المساجد المحفوظة = سفر: يتوقف تنبيه هذه الصلاة حتى الرجوع
+    private static final float TRAVEL_M = 10_000f;
 
     private LocationCheck() {}
 
@@ -142,6 +144,14 @@ final class LocationCheck {
             }
         }
         if (best == null) { log(c, slot, "novariant", here, -1, src); return; }
+        if (bestD > TRAVEL_M) {
+            JSONObject cur = IqamaAlarms.find(c, slot);
+            if (cur != null) {
+                try { cur.put("off", true); IqamaAlarms.updateOne(c, cur); } catch (Exception ignored) {}
+            }
+            log(c, slot, "travel", here, bestD, src);
+            return;
+        }
         JSONArray alarms = best.optJSONArray("alarms");
         if (alarms != null) for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);
