@@ -447,6 +447,7 @@
     <div class="pinList" id="pinList"></div>
     <button class="moreBtn" id="pinAdd">+ مسجد لصلاة معيّنة (مثلاً الظهر قرب العمل) ‹</button>
     <div class="hint2">يُستعمل المسجد المعيّن إذا كنت في حدود 3 كم منه، وإلا فوقت الأقرب إليك.</div>
+    <div class="silentStat" id="bgStat" hidden></div>
     <button class="bgLoc" id="bgLocBtn2" hidden>📍 ليعمل هذا والتطبيق مغلق: اسمح بالموقع «طوال الوقت»</button>
     <div class="grpTitle">التنبيهات</div>
     <label for="notifyOn">تفعيل التنبيه
@@ -2119,6 +2120,7 @@ if (Alarm) Alarm.features().then(f => {
   $("snoozeRow").hidden = !(f && f.snooze);
   silentSupported = !!(f && f.silent);
   silentLogOk = !!(f && f.silentLog);
+  bgLogOk = !!(f && f.bgLog); refreshBgStat();
   if (f && f.silentRestore) Alarm.silentRestoreIfDue().catch(() => {});
   $("silentBox").hidden = !silentSupported;
   if (silentSupported) { refreshSilentUi(); if (settings.silentOn) scheduleAll(); }
@@ -2208,7 +2210,34 @@ if (Notif) { try { Notif.addListener("localNotificationActionPerformed", ev => {
   if (sec === "kahf") openKahf(); else if (sec) openAdhkar(sec);
 }); } catch {} }
 // زر إذن الموقع "طوال الوقت": يظهر فقط في وضع "الأقرب تلقائياً" إن لم يُسمح بعد
+// «اختيار أقرب مسجد والتطبيق مغلق»: الإذن ونتيجة آخر فحص في الخلفية
+const SLOT_NAME = id => id === 1 ? "الفجر" : id === 3 ? "العصر" : id === 5 ? "العشاء" : id === 26 ? "الجمعة" : id >= 41 && id <= 47 ? "المغرب" : id >= 21 && id <= 27 ? "الظهر" : "صلاة";
+async function refreshBgStat() {
+  const show = !!Alarm && bgLogOk && (choice.mode === "auto" || hasPins());
+  $("bgStat").hidden = !show;
+  if (!show) return;
+  let bg = false, r = {};
+  try { bg = (await Alarm.bgLocationStatus()).granted; } catch {}
+  try { r = await Alarm.bgLog(); } catch {}
+  const mark = ok => ok ? '<span class="ok">✓</span>' : '<span class="no">✗</span>';
+  let last = "لا يوجد فحص بعد (يحدث قبل الصلاة بنحو 20 دقيقة)";
+  if (r && r.outcome) {
+    const when = new Date(r.at).toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" });
+    const loc = r.acc !== undefined ? ` (دقة الموقع ± ${r.acc} م${r.src === "last" ? `، موقع قديم منذ ${r.ageMin} د` : ""})` : "";
+    last = `${SLOT_NAME(r.slot)}، ${when} — ` + ({
+      applied: `اختير: ${(r.body || "").split(" — ")[0]} على بعد ${r.dist} م${loc}`,
+      noperm: "لم يتم: لا إذن للموقع «طوال الوقت»",
+      noloc: "لم يتم: تعذّر تحديد الموقع (والتنبيه بقي على آخر مسجد)",
+      novariant: "لم يتم: لا مساجد محفوظة (افتح التطبيق مرة)",
+      noalarm: "لم يتم: هذه الصلاة غير مفعّلة",
+      error: "حدث خطأ"
+    }[r.outcome] || r.outcome);
+  }
+  $("bgStat").innerHTML = `${mark(bg)} الموقع «طوال الوقت» ${bg ? "" : "(دونه لا يتغيّر المسجد والتطبيق مغلق)"}<br><b>آخر اختيار في الخلفية:</b> ${escapeHtml(last)}`;
+}
+let bgLogOk = false;
 async function refreshBgLoc() {
+  refreshBgStat();
   let show = false;
   if (Alarm && (currentWhy !== "fixed" || hasPins() || settings.silentOn)) {
     try { show = !(await Alarm.bgLocationStatus()).granted; } catch {}

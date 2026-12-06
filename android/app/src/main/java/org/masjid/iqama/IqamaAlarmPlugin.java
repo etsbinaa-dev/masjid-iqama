@@ -134,7 +134,18 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("silent", true);
         r.put("silentLog", true);
         r.put("silentRestore", true);
+        r.put("bgLog", true);
         call.resolve(r);
+    }
+
+    /** نتيجة آخر اختيار لأقرب مسجد في الخلفية (قبل الصلاة والتطبيق مغلق). */
+    @PluginMethod
+    public void bgLog(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(LocationCheck.lastLog(getContext())));
+        } catch (Exception e) {
+            call.resolve(new JSObject());
+        }
     }
 
     /** يرجع الصوت إن فات موعد إرجاعه (يُستدعى عند فتح التطبيق). */
