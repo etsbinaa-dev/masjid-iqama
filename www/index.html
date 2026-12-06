@@ -1567,7 +1567,15 @@ async function makeMap(el, { center, pin, onPick, onMosque, exclude, zoom } = {}
     { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" }).addTo(map);
   const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     { maxZoom: 19, attribution: "صور: © Esri" });
-  L.control.layers({ "خريطة": streets, "قمر صناعي": sat }, null, { position: "topleft" }).addTo(map);
+  // نسخة Esri «Clarity»: أوضح وأحدث أحياناً في الأحياء الجديدة
+  const sat2 = L.tileLayer("https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 19, attribution: "صور: © Esri Clarity" });
+  const bases = { "خريطة": streets, "قمر صناعي": sat, "قمر صناعي (أوضح)": sat2 };
+  // نتذكّر آخر طبقة اختارها
+  const lastBase = store.get("mapBase", "خريطة");
+  if (bases[lastBase] && lastBase !== "خريطة") { map.removeLayer(streets); bases[lastBase].addTo(map); }
+  map.on("baselayerchange", e => store.set("mapBase", e.name));
+  L.control.layers(bases, null, { position: "topleft" }).addTo(map);
   const canvas = L.canvas({ padding: .5 });
   for (const m of allMosques()) {
     if (!hasPos(m) || m.id === exclude) continue;
@@ -1783,7 +1791,9 @@ function renderEdit(id, newPos) {
       <div class="fmap" id="fMap"></div>
       <label>الموقع<input type="text" id="fPos" inputmode="decimal" dir="ltr" placeholder="18.131270,-15.963919"
         value="${m && hasPos(m) ? m.lat + "," + m.lng : (newPos ? newPos.lat.toFixed(6) + "," + newPos.lng.toFixed(6) : "")}"></label>
-      <button class="bigBtn" id="fHere" type="button">📍 استعمل موقعي الحالي</button>` : ""}
+      <button class="bigBtn" id="fHere" type="button">📍 استعمل موقعي الحالي</button>
+      <button class="bigBtn soft" id="fGmaps" type="button">افتح المكان في خرائط Google (صور أحدث) ‹</button>
+      <div class="hint2">في خرائط Google اضغط مطوّلاً على المسجد، وانسخ الرقمين الظاهرين في الأعلى، ثم الصقهما في خانة «الموقع» هنا.</div>` : ""}
     <label>${admin ? "انشر للجميع مباشرة (مشرف)" : "شارك مع الجميع (بعد المراجعة)"}<input type="checkbox" id="fShare" checked></label>
     <button class="bigBtn primary" id="fSave">حفظ</button>
     ${!isNew && m.edited ? '<button class="bigBtn" id="fReset">الرجوع للأوقات الأصلية</button>' : ""}
@@ -1828,6 +1838,11 @@ function renderEdit(id, newPos) {
   if ($("fMap")) makeMap($("fMap"), { center: parsePosSafe($("fPos").value) || here, pin: parsePosSafe($("fPos").value), exclude: m && m.id,
     onPick: q => { $("fPos").value = q.lat.toFixed(6) + "," + q.lng.toFixed(6); updSun(); $("fMsg").textContent = "حُدّد موقع المسجد من الخريطة. اضغط حفظ."; } })
     .then(ctl => { if (ctl && $("fPos")) $("fPos").addEventListener("input", () => { const q = parsePosSafe($("fPos").value); if (q) ctl.setPin(q, true); }); fMapCtl = ctl; });
+  // يفتح خرائط Google على مكان الدبوس (أو موقعك) لتتأكد بصورها الأحدث
+  if ($("fGmaps")) $("fGmaps").onclick = () => {
+    const q = parsePosSafe($("fPos").value) || here || NKC;
+    window.location.href = `https://www.google.com/maps/@${q.lat.toFixed(6)},${q.lng.toFixed(6)},19z/data=!3m1!1e3`;
+  };
   if ($("fHere")) $("fHere").onclick = async () => {
     $("fMsg").textContent = "جارٍ تحديد موقعك…";
     try { const p = await getPosition(); $("fPos").value = p.lat.toFixed(6) + "," + p.lng.toFixed(6); updSun(); if (fMapCtl) fMapCtl.setPin(p, true); $("fMsg").textContent = "تم أخذ موقعك الحالي. اضغط حفظ."; }
