@@ -350,6 +350,15 @@
   .mrow.sel { outline:1.5px solid var(--accent); }
   /* الإعدادات في مجموعات */
   .grpTitle { color:var(--accent); font-size:.85rem; font-weight:700; margin:10px 4px -4px; }
+  .fmap { height:260px; border-radius:14px; overflow:hidden; border:1px solid var(--line); background:#d9dde0; }
+  .bigmap { height:calc(100vh - 140px); border-radius:14px; overflow:hidden; border:1px solid var(--line); background:#d9dde0; }
+  .mapBtn { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:11px; border-radius:12px; font-size:.95rem;
+            background:var(--card); border:1px solid var(--line); color:var(--accent); }
+  .mapBtn .si { width:1.2rem; height:1.2rem; }
+  .leaflet-container { font-family:inherit; direction:ltr; }
+  .leaflet-popup-content { direction:rtl; text-align:right; font-size:.95rem; margin:10px 14px; }
+  .leaflet-popup-content b { display:block; margin-bottom:4px; }
+  .leaflet-popup-content button { margin-top:6px; padding:5px 10px; font-size:.85rem; }
   .rowBtn { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; background:var(--card); border:none; border-radius:14px; padding:14px 16px; color:var(--text); font-size:1rem; text-align:start; }
   .rowBtn .val { color:var(--accent); font-size:.9rem; }
   .pinList { display:flex; flex-direction:column; gap:8px; }
@@ -1452,6 +1461,7 @@ function renderSheet() {
       <div class="info"><div class="nm"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> تلقائي: الأقرب إليّ</div>
       <div class="sub">${choice.mode === "auto" ? "مُفعّل · " : ""}يختار التطبيق أقرب مسجد كلما فتحته</div></div><span class="radio"></span></div>
     <input class="mSearch" id="mSearch" type="search" placeholder="ابحث باسم المسجد أو المقاطعة" autocomplete="off">
+    <button class="mapBtn" id="mapOpen"><svg class="si" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg> عرض المساجد على الخريطة</button>
     <div id="mList" style="display:flex;flex-direction:column;gap:10px"></div>
     <button class="bigBtn soft" id="addHere">+ أضف مسجداً في موقعي الحالي</button>
     <div class="form"><div class="msg" id="sheetMsg"></div></div>`;
@@ -1535,6 +1545,69 @@ function renderPinForm() {
 // زر المشرف مخفي عن المجرّبين: يظهر بالضغط 5 مرات على «حول التطبيق» (ويبقى ظاهراً للمشرف الداخل)
 let aboutTaps = 0;
 $("aboutTitle").onclick = () => { if (++aboutTaps >= 5) { store.set("adminUnlock", true); $("adminBtn").hidden = false; } };
+
+// ---------- الخريطة (Leaflet، مضمّنة في التطبيق) ----------
+// طبقتان: خريطة الشوارع (CARTO من بيانات OpenStreetMap) وصور القمر الصناعي (Esri)، مع ذكر المصدر.
+let leafletReady = null, fMapCtl = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  if (!leafletReady) leafletReady = new Promise((ok, bad) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "lib/leaflet/leaflet.css"; document.head.appendChild(css);
+    const js = document.createElement("script"); js.src = "lib/leaflet/leaflet.js"; js.onload = ok; js.onerror = bad; document.head.appendChild(js);
+  });
+  return leafletReady;
+}
+const NKC = { lat: 18.0858, lng: -15.9785 };
+// يرسم خريطة في el: نقاط للمساجد، ودبوس يوضع بالضغط (onPick)، أو ضغط على نقطة مسجد (onMosque)
+async function makeMap(el, { center, pin, onPick, onMosque, exclude, zoom } = {}) {
+  try { await loadLeaflet(); } catch { el.innerHTML = '<div class="hint2" style="padding:12px">تعذّر تحميل الخريطة.</div>'; return null; }
+  const L = window.L;
+  const map = L.map(el, { zoomControl: true, attributionControl: true }).setView(center || here || NKC, zoom || (center || here ? 16 : 12));
+  const streets = L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    { maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap © CARTO" }).addTo(map);
+  const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { maxZoom: 19, attribution: "صور: © Esri" });
+  L.control.layers({ "خريطة": streets, "قمر صناعي": sat }, null, { position: "topleft" }).addTo(map);
+  const canvas = L.canvas({ padding: .5 });
+  for (const m of allMosques()) {
+    if (!hasPos(m) || m.id === exclude) continue;
+    const ap = allApprox(m);
+    const mk = L.circleMarker([m.lat, m.lng], { renderer: canvas, radius: ap ? 5 : 7, weight: 2,
+      color: ap ? "#2bb3a6" : "#a8781f", fillColor: ap ? "#2bb3a6" : "#e0bb63", fillOpacity: .9 }).addTo(map);
+    mk.bindPopup(() => `<b>${escapeHtml(mosqueLabel(m))}</b>${ap ? "أوقات تقريبية" : `العصر ${fmt12(m.prayers[2].iqama)} · العشاء ${fmt12(m.prayers[4].iqama)}`}` +
+      (onMosque ? `<br><button data-mid="${escapeHtml(m.id)}">فتح صفحة المسجد</button>` : ""));
+  }
+  if (here) L.circleMarker([here.lat, here.lng], { renderer: canvas, radius: 6, weight: 3, color: "#fff", fillColor: "#2b7bd9", fillOpacity: 1 }).addTo(map);
+  let pinMk = null;
+  const setPin = (q, pan) => {
+    if (!pinMk) {
+      pinMk = L.marker([q.lat, q.lng], { draggable: true, icon: L.icon({ iconUrl: "lib/leaflet/images/marker-icon.png", iconRetinaUrl: "lib/leaflet/images/marker-icon-2x.png",
+        shadowUrl: "lib/leaflet/images/marker-shadow.png", iconSize: [25, 41], iconAnchor: [12, 41], shadowSize: [41, 41] }) }).addTo(map);
+      pinMk.on("dragend", () => { const ll = pinMk.getLatLng(); onPick && onPick({ lat: ll.lat, lng: ll.lng }); });
+    } else pinMk.setLatLng([q.lat, q.lng]);
+    if (pan) map.panTo([q.lat, q.lng]);
+  };
+  if (pin) setPin(pin);
+  if (onPick) map.on("click", e => { setPin(e.latlng); onPick({ lat: e.latlng.lat, lng: e.latlng.lng }); });
+  if (onMosque) el.addEventListener("click", e => { const b = e.target.closest("[data-mid]"); if (b) onMosque(b.dataset.mid); });
+  setTimeout(() => map.invalidateSize(), 150);
+  return { map, setPin };
+}
+// صفحة «عرض المساجد على الخريطة»: الضغط على نقطة يفتح صفحة المسجد، والضغط على مكان فارغ يقترح إضافة مسجد هناك
+function openMapView() {
+  sheetView = "map";
+  $("sheetHome").hidden = true;
+  $("sheetTitle").textContent = "المساجد على الخريطة";
+  $("sheetBody").innerHTML = `<div class="hint2" style="margin:0 4px 8px">النقاط الذهبية مساجد أوقاتها معروفة، والفيروزية تقريبية. اضغط على مكان فارغ لإضافة مسجد ناقص.</div><div class="bigmap" id="bigMap"></div>`;
+  $("sheet").hidden = false; history.pushState({ sheet: true }, "");
+  makeMap($("bigMap"), { zoom: here ? 15 : 12, onMosque: id => { history.back(); setTimeout(() => openMosquePage(id), 60); } }).then(ctl => {
+    if (!ctl) return;
+    ctl.map.on("click", e => {
+      window.L.popup().setLatLng(e.latlng).setContent('<b>مسجد ناقص هنا؟</b><button id="addAtPin">+ أضف مسجداً في هذا المكان</button>').openOn(ctl.map);
+      setTimeout(() => { const b = document.getElementById("addAtPin"); if (b) b.onclick = () => { history.back(); setTimeout(() => openEdit(null, { lat: e.latlng.lat, lng: e.latlng.lng }), 60); }; }, 0);
+    });
+  });
+}
 
 // ---------- مقاطعات نواكشوط ----------
 // حدود المقاطعات التسع (مبسّطة) من خريطة © OpenStreetMap: [خط الطول، خط العرض]
@@ -1662,6 +1735,7 @@ async function sheetClick(e) {
   }
   if (t.dataset && t.dataset.pick !== undefined && sheetView === "pin") { pinSel = t.dataset.pick || null; pinQuery = ""; return renderPinForm(); }
   if (t.id === "showAllM") { showAllMosques = true; return renderMosqueList(); }
+  if (t.closest && t.closest("#mapOpen")) return openMapView();
   if (t.dataset && t.dataset.grp) { const k = t.dataset.grp; openGrps.has(k) ? openGrps.delete(k) : openGrps.add(k); return renderMosqueList(); }
   if (t.id === "mSearch") return;
   if (t.dataset && t.dataset.go) { e.stopPropagation(); const m = allMosques().find(x => x.id === t.dataset.go); if (m) openDirections(m); return; }
@@ -1705,7 +1779,9 @@ function renderEdit(id, newPos) {
         value="${typeof p.after_sunset === "number" && !p.approx ? p.after_sunset : ""}" placeholder="—"> دقيقة</span></label>
       <div class="hint2" id="fSunHint"></div>` : "")).join("")}
     <label for="fJ">الجمعة<span class="tRow">${canUnk("J") ? unkBox("J", jumUnk) : ""}<input type="time" id="fJ" value="${jumUnk ? "" : jum}"></span></label>
-    ${isMine ? `<label>الموقع<input type="text" id="fPos" inputmode="decimal" dir="ltr" placeholder="18.131270,-15.963919"
+    ${isMine ? `<div class="hint2">اضغط على مكان المسجد في الخريطة (النقاط الذهبية مساجد موجودة)، أو استعمل موقعك الحالي:</div>
+      <div class="fmap" id="fMap"></div>
+      <label>الموقع<input type="text" id="fPos" inputmode="decimal" dir="ltr" placeholder="18.131270,-15.963919"
         value="${m && hasPos(m) ? m.lat + "," + m.lng : (newPos ? newPos.lat.toFixed(6) + "," + newPos.lng.toFixed(6) : "")}"></label>
       <button class="bigBtn" id="fHere" type="button">📍 استعمل موقعي الحالي</button>` : ""}
     <label>${admin ? "انشر للجميع مباشرة (مشرف)" : "شارك مع الجميع (بعد المراجعة)"}<input type="checkbox" id="fShare" checked></label>
@@ -1748,9 +1824,13 @@ function renderEdit(id, newPos) {
     const cb = $("fU" + el.dataset.u); cb.checked = !cb.checked; cb.onchange();
   });
   syncUnk(); updSun();
+  // الخريطة: الضغط يضع الدبوس ويملأ الموقع، وكتابة الموقع تحرّك الدبوس
+  if ($("fMap")) makeMap($("fMap"), { center: parsePosSafe($("fPos").value) || here, pin: parsePosSafe($("fPos").value), exclude: m && m.id,
+    onPick: q => { $("fPos").value = q.lat.toFixed(6) + "," + q.lng.toFixed(6); updSun(); $("fMsg").textContent = "حُدّد موقع المسجد من الخريطة. اضغط حفظ."; } })
+    .then(ctl => { if (ctl && $("fPos")) $("fPos").addEventListener("input", () => { const q = parsePosSafe($("fPos").value); if (q) ctl.setPin(q, true); }); fMapCtl = ctl; });
   if ($("fHere")) $("fHere").onclick = async () => {
     $("fMsg").textContent = "جارٍ تحديد موقعك…";
-    try { const p = await getPosition(); $("fPos").value = p.lat.toFixed(6) + "," + p.lng.toFixed(6); updSun(); $("fMsg").textContent = "تم أخذ موقعك الحالي. اضغط حفظ."; }
+    try { const p = await getPosition(); $("fPos").value = p.lat.toFixed(6) + "," + p.lng.toFixed(6); updSun(); if (fMapCtl) fMapCtl.setPin(p, true); $("fMsg").textContent = "تم أخذ موقعك الحالي. اضغط حفظ."; }
     catch { $("fMsg").textContent = "تعذّر تحديد موقعك. فعّل الموقع (GPS)، أو الصق الإحداثيات من خرائط Google."; }
   };
   // يقبل "18.131270,-15.963919" (بفاصلة أو مسافة)
