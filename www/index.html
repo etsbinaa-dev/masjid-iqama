@@ -915,7 +915,33 @@ function parsePosSafe(v) {
     const f = (a, b, c, h) => (+a + (+b || 0) / 60 + (+c || 0) / 3600) * (/[SWجغ]/i.test(h) ? -1 : 1);
     return ok(f(d[1], d[2], d[3], d[4]), f(d[5], d[6], d[7], d[8]));
   }
+  // رمز المكان في خرائط Google (Plus Code) مثل «42HX+M4X, Nouakchott» أو الكامل «7CX642HX+M4X»
+  const pc = s.toUpperCase().match(/([23456789CFGHJMPQRVWX]{2,8})\+([23456789CFGHJMPQRVWX]{0,4})/);
+  if (pc) return plusDecode(pc[1], pc[2], here || NKC);
   return null;
+}
+const PC_ABC = "23456789CFGHJMPQRVWX";
+function plusDecode(head, tail, ref) {
+  if (head.length % 2) return null;
+  const pad = 8 - head.length, res = Math.pow(20, 2 - pad / 2);
+  if (pad) {   // رمز قصير: نكمل أوله من موقع مرجعي (موقعك أو نواكشوط)
+    let la = Math.min(89.99, Math.max(-90, ref.lat)) + 90, ln = ((ref.lng + 180) % 360 + 360) % 360, pre = "", pv = 20;
+    for (let i = 0; i < pad / 2; i++) { const a = Math.floor(la / pv), b = Math.floor(ln / pv); pre += PC_ABC[a] + PC_ABC[b]; la -= a * pv; ln -= b * pv; pv /= 20; }
+    head = pre + head;
+  }
+  let lat = -90, lng = -180, pv = 20;
+  for (let i = 0; i < 8; i += 2) { lat += PC_ABC.indexOf(head[i]) * pv; lng += PC_ABC.indexOf(head[i + 1]) * pv; pv /= 20; }
+  let hLat = pv * 20, hLng = pv * 20;
+  if (tail.length >= 2) {
+    lat += PC_ABC.indexOf(tail[0]) * pv; lng += PC_ABC.indexOf(tail[1]) * pv; hLat = hLng = pv;
+    for (const ch of tail.slice(2)) { const v = PC_ABC.indexOf(ch); hLat /= 5; hLng /= 4; lat += Math.floor(v / 4) * hLat; lng += (v % 4) * hLng; }
+  }
+  lat += hLat / 2; lng += hLng / 2;
+  if (pad) {   // الأقرب إلى المرجع
+    if (lat - ref.lat > res / 2) lat -= res; else if (ref.lat - lat > res / 2) lat += res;
+    if (lng - ref.lng > res / 2) lng -= res; else if (ref.lng - lng > res / 2) lng += res;
+  }
+  return { lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
 }
 // وقت الغروب (بالدقائق من منتصف الليل، بتوقيت الجوال) لتاريخ وموقع، بمعادلة NOAA المبسطة (دقة نحو دقيقة)
 function sunsetMin(date, lat, lng) {
@@ -1802,11 +1828,11 @@ function renderEdit(id, newPos) {
     .concat(std.afterSunset !== null ? [`المغرب بعد الغروب بـ${std.afterSunset} د`] : []).join(" · ");
   const posBlock = isMine ? `<div class="hint2">أين المسجد؟ اضغط على مكانه في الخريطة (النقاط الذهبية مساجد موجودة)، أو استعمل موقعك الحالي:</div>
       <div class="fmap" id="fMap"></div>
-      <label>الموقع<input type="text" id="fPos" inputmode="decimal" dir="ltr" placeholder="18.131270,-15.963919"
+      <label>الموقع<input type="text" id="fPos" dir="ltr" placeholder="18.131270,-15.963919 أو 42HX+M4X"
         value="${m && hasPos(m) ? m.lat + "," + m.lng : (newPos ? newPos.lat.toFixed(6) + "," + newPos.lng.toFixed(6) : "")}"></label>
       <button class="bigBtn" id="fHere" type="button">📍 استعمل موقعي الحالي</button>
       <button class="bigBtn soft" id="fGmaps" type="button">افتح المكان في خرائط Google (صور أحدث) ‹</button>
-      <div class="hint2">في خرائط Google اضغط مطوّلاً على المسجد، وانسخ الرقمين الظاهرين في الأعلى، ثم الصقهما في خانة «الموقع» هنا.</div>` : "";
+      <div class="hint2">في خرائط Google افتح المسجد وانسخ رمز المكان (مثل 42HX+M4X)، أو اضغط مطوّلاً على مكانه وانسخ الرقمين، ثم الصقه في خانة «الموقع» هنا.</div>` : "";
   $("sheetBody").innerHTML = `<div class="form" style="display:flex;flex-direction:column;gap:8px">
     ${posBlock}
     <label>اسم المسجد <input type="text" id="fName" value="${m && !tempName(m) ? escapeHtml(m.name) : ""}" placeholder="${m && tempName(m) ? "اكتب اسمه إن كنت تعرفه" : "مثلاً: مسجد النور"}"></label>
@@ -1899,7 +1925,7 @@ function renderEdit(id, newPos) {
       ps[3].after_sunset = Math.max(0, Math.min(60, Math.round(+$("fOff").value)));
     }
     const pos = isMine ? parsePos($("fPos").value) : null;
-    if (isMine && !pos) { $("fMsg").textContent = "لم أفهم الموقع. اضغط على مكان المسجد في الخريطة أعلاه، أو «استعمل موقعي الحالي»، أو الصق الرقمين من خرائط Google (مثل 18.0864, -15.9784)."; return; }
+    if (isMine && !pos) { $("fMsg").textContent = "لم أفهم الموقع. اضغط على مكان المسجد في الخريطة أعلاه، أو «استعمل موقعي الحالي»، أو الصق من خرائط Google الرقمين (مثل 18.0864, -15.9784) أو رمز المكان (مثل 42HX+M4X)."; return; }
     if (isNew) {
       const nm = { id: "u" + Date.now(), name, lat: pos.lat, lng: pos.lng, note: "", prayers: ps, jumuah: jv };
       myMosques.push(nm);
