@@ -317,6 +317,8 @@
   .diag[hidden] { display:none; }
   .diag summary { cursor:pointer; text-align:center; padding:4px; }
   .diag .silentStat { margin-top:8px; }
+  .diag .moreBtn { display:block; margin:8px auto 0; }
+  .diag .moreBtn[hidden] { display:none; }
   .bnav { position:fixed; left:0; right:0; bottom:0; z-index:5; display:flex; justify-content:space-around; align-items:center;
           height:calc(68px + env(safe-area-inset-bottom,0px)); padding-bottom:env(safe-area-inset-bottom,0px);
           background:var(--navbg); border-top:1px solid var(--hair); }
@@ -536,8 +538,6 @@
           <option value="20">20 دقيقة</option>
         </select>
       </label>
-      <button class="moreBtn" id="silentTest" hidden>اختبر الآن وأنت داخل المسجد ‹</button>
-      <button class="moreBtn" id="silentSim" hidden>🧪 تجربة هنا: اعتبر مكاني مسجداً (دقيقة واحدة) ‹</button>
     </div>
 
     <div class="grpTitle">التذكيرات</div>
@@ -580,6 +580,8 @@
       <summary>تشخيص</summary>
       <div class="silentStat" id="bgStat" hidden></div>
       <div class="silentStat" id="silentStat" hidden></div>
+      <button class="moreBtn" id="silentTest" hidden>اختبر الآن وأنت داخل المسجد ‹</button>
+      <button class="moreBtn" id="silentSim" hidden>🧪 تجربة هنا: اعتبر مكاني مسجداً (دقيقة واحدة) ‹</button>
     </details>
     <div class="updated">مواقع بعض المساجد من خريطة © OpenStreetMap</div>
     <button class="linkBtn" id="adminBtn" hidden>دخول المشرف</button>
