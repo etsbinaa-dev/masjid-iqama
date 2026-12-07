@@ -837,6 +837,8 @@ let myMosques = store.get("myMosques", []);
 let overrides = store.get("overrides", {});
 let choice = store.get("mosqueChoice", { mode: "auto" });   // auto = الأقرب، أو fixed + id
 let here = store.get("lastPos", null);                       // آخر موقع معروف {lat, lng}
+// هل الموقع المعروض حديث؟ عند فتح التطبيق يكون «آخر موقع محفوظ» وقد يكون من مكان آخر، حتى يصل موقع جديد
+let posFresh = !!(here && here.t && Date.now() - here.t < 3 * 60 * 1000);
 let current = null, currentWhy = "", currentDist = null;
 
 function validTime(v) { return typeof v === "string" && /^\d{1,2}:\d{2}$/.test(v); }
@@ -1107,6 +1109,7 @@ function applyMosque(reschedule = true) {
   $("mosquesBtn").setAttribute("aria-label", current.travel ? "أضف مسجداً هنا" : "تغيير المسجد");
   store.set("lastMosque", current.id);
   $("whereText").textContent =
+    currentWhy === "near" && !posFresh ? "جارٍ تحديد موقعك…" :
     currentWhy === "near" ? (currentDist > 5 ? `أقرب مسجد مسجّل على بعد ${fmtDist(currentDist)}` : `الأقرب إليك · ${fmtDist(currentDist)}`) :
     currentWhy === "travel" ? `أنت مسافر${currentDist ? " · على بعد " + fmtDist(currentDist) + " من أقرب مسجد مسجّل" : ""}` :
     currentWhy === "fixed" ? "اخترته يدوياً" : "اضغط على اسم المسجد لاختيار مسجدك";
@@ -1213,12 +1216,13 @@ async function syncBaseToDb(ghList, sbList) {
   if (firstTime) { applyMosque(); }
 }
 // الموقع: نطلبه والتطبيق مفتوح فقط، ثم نختار أقرب مسجد
-function getPosition() {
+function getPosition(quick = false) {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error("no geolocation"));
     navigator.geolocation.getCurrentPosition(
       p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) }),
-      reject, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60 * 1000 });
+      reject, quick ? { enableHighAccuracy: false, timeout: 6000, maximumAge: 2 * 60 * 1000 }   // سريع: شبكة/آخر موقع حديث
+                    : { enableHighAccuracy: true, timeout: 20000, maximumAge: 60 * 1000 });
   });
 }
 // يعتمد موقعاً جديداً: يتجاهل الرديء جداً، ولا يعيد اختيار المسجد إلا إذا تحرّكت 15 م أو صار الموقع أدق
@@ -1228,8 +1232,10 @@ function usePosition(pos, force) {
     $("accWarn").textContent = "تعذّر تحديد موقعك بدقة الآن، فأبقينا آخر موقع دقيق. فعّل GPS و«الموقع الدقيق».";
     $("accWarn").hidden = false; return;
   }
+  const wasFresh = posFresh;
+  pos.t = Date.now(); posFresh = true;
   const moved = !here ? Infinity : distKm(here, pos) * 1000;
-  if (!force && moved < 15 && !(here.acc && pos.acc < here.acc / 2)) return;
+  if (!force && wasFresh && moved < 15 && !(here.acc && pos.acc < here.acc / 2)) { here.t = pos.t; store.set("lastPos", here); return; }
   here = pos;
   store.set("lastPos", here);
   applyMosque();
@@ -1239,9 +1245,15 @@ function usePosition(pos, force) {
   $("accWarn").textContent = `موقعك تقريبي (± ${fmtDist(here.acc / 1000)})، فقد يخطئ اختيار الأقرب. فعّل «الموقع الدقيق» للتطبيق من إعدادات الجوال.`;
 }
 async function locate() {
+  // موقع سريع أولاً (ثوانٍ) فيتغيّر المسجد فوراً، ثم الموقع الدقيق (GPS قد يتأخر داخل المباني)
+  let precise = false;
+  const quick = getPosition(true).then(p => { if (!precise) usePosition(p, true); }).catch(() => {});
   try {
-    usePosition(await getPosition(), true);
+    const p = await getPosition();
+    precise = true;
+    usePosition(p, true);
   } catch {
+    await quick;
     if (!here) $("nearName").textContent = "فعّل الموقع (GPS) ثم اضغط هنا";
   }
 }
@@ -2833,6 +2845,7 @@ document.addEventListener("touchend", async () => {
 let lastUpdateCheck = Date.now();
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { stopWatch(); return; }
+  if (!(here && here.t && Date.now() - here.t < 3 * 60 * 1000) && posFresh) { posFresh = false; if (current) applyMosque(false); }
   refreshMosques(); locate(); startWatch(); refreshBgLoc(); loadPending();
   if (silentSupported) { try { Alarm.silentRestoreIfDue().catch(() => {}); } catch {} refreshSilentUi(); }
   if (Date.now() - lastUpdateCheck > 2 * 60 * 1000) { lastUpdateCheck = Date.now(); checkUpdate(); }
