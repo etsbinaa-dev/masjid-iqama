@@ -775,7 +775,8 @@ const PRAYER_ICON = {
 function render() {
   const now = new Date();
   $("name").textContent = cfg.mosqueName;
-  $("note").textContent = settings.silentOn && silentSupported && !cfg.travel ? "🔕 يصمت الجوال وحده في المسجد وقت الإقامة" : "";
+  // يظهر فقط والجوال صامت فعلاً في المسجد (من نتيجة آخر فحص)، لا كتذكير دائم بأن الميزة مفعّلة
+  $("note").textContent = silentNow && !cfg.travel ? "🔕 الجوال صامت الآن في المسجد · يرجع الصوت وحده بعد المدة" : "";
   const greg = now.toLocaleDateString("ar-u-nu-latn", { weekday: "long", day: "numeric", month: "long" });
   let hijri = "";
   try {
@@ -2097,6 +2098,15 @@ function buildSilentPlan() {
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
 let silentSupported = false, silentLogOk = false;
+// هل الجوال صامت الآن منّا؟ آخر فحص أصمته ولم يُسجَّل إرجاع بعد (وحدّ أقصى 40 دقيقة احتياطاً)
+let silentNow = false;
+async function refreshSilentNow() {
+  let on = false;
+  if (silentSupported && settings.silentOn && silentLogOk) {
+    try { const r = await Alarm.silentLog(); on = !!(r && r.outcome === "silenced" && !r.restoredAt && Date.now() - r.at < 40 * 60000); } catch {}
+  }
+  if (on !== silentNow) { silentNow = on; render(); }
+}
 // الصامت يظهر فقط مع النظام الداخلي 12 أو أحدث (silentV2: إصلاح بقاء الجوال صامتاً بعد الصلاة)
 
 // نظام التنبيه الخاص بالتطبيق (كود أندرويد): يشغّل "حي على الصلاة" على صوت المنبّه فيُسمع في الوضع الصامت.
@@ -2268,7 +2278,7 @@ if (Alarm) Alarm.features().then(f => {
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
   if (f && f.silentRestore) Alarm.silentRestoreIfDue().catch(() => {});
   $("silentBox").hidden = !silentSupported;
-  if (silentSupported) { refreshSilentUi(); if (settings.silentOn) scheduleAll(); }
+  if (silentSupported) { refreshSilentUi(); refreshSilentNow(); if (settings.silentOn) scheduleAll(); }
 }).catch(() => {});
 $("silentOn").checked = settings.silentOn;
 $("silentMin").value = String(settings.silentMin);
@@ -2609,7 +2619,7 @@ async function updateSmart() {
   $("smartSub").textContent = sec === "kahf" ? (kp ? `قرأت ${kp}%` : "رواية ورش عن نافع") : progText(adhkarProgress(sec));
 }
 $("smartCard").onclick = () => { const s = $("smartCard").dataset.sec; s === "kahf" ? openKahf() : openAdhkar(s); };
-setInterval(() => { if (tab === "home") updateSmart(); }, 60000);
+setInterval(() => { if (tab === "home") updateSmart(); refreshSilentNow(); }, 60000);
 
 // ---------- الشريط السفلي: الرئيسية، المساجد، الأذكار، الإعدادات ----------
 let tab = "home";
@@ -2849,7 +2859,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { stopWatch(); return; }
   if (!(here && here.t && Date.now() - here.t < 3 * 60 * 1000) && posFresh) { posFresh = false; if (current) applyMosque(false); }
   refreshMosques(); locate(); startWatch(); refreshBgLoc(); loadPending();
-  if (silentSupported) { try { Alarm.silentRestoreIfDue().catch(() => {}); } catch {} refreshSilentUi(); }
+  if (silentSupported) { try { Alarm.silentRestoreIfDue().catch(() => {}); } catch {} refreshSilentUi(); refreshSilentNow(); }
   if (Date.now() - lastUpdateCheck > 2 * 60 * 1000) { lastUpdateCheck = Date.now(); checkUpdate(); }
 });
 </script>
