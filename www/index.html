@@ -529,7 +529,7 @@
       <label for="silentOn"><span class="lt">صامت وقت الإقامة<small>إن كنت داخل مسجد، ثم يرجع الصوت كما كان</small></span>
         <input type="checkbox" id="silentOn">
       </label>
-      <label for="silentMin" id="silentMinRow">المدة
+      <label for="silentMin" id="silentMinRow">المدة بعد الإقامة
         <select id="silentMin">
           <option value="10">10 دقائق</option>
           <option value="15">15 دقيقة</option>
@@ -2078,8 +2078,8 @@ function buildSilentPlan() {
     const [h, mi] = hhmmStr.split(":").map(Number);
     for (const off of SILENT_OFFSETS) {
       const t = ((h * 60 + mi + off) % 1440 + 1440) % 1440;
-      const k = wd + "|" + t;
-      if (!groups.has(k)) groups.set(k, { wd, t, mosques: [] });
+      const k = wd + "|" + t + "|" + off;
+      if (!groups.has(k)) groups.set(k, { wd, t, off, mosques: [] });
       groups.get(k).mosques.push([+m.lat.toFixed(5), +m.lng.toFixed(5)]);
     }
   };
@@ -2091,7 +2091,7 @@ function buildSilentPlan() {
     if (validTime(m.jumuah)) add(6, m.jumuah, m);
     for (let k = 0; k < 7; k++) { const day = new Date(now); day.setDate(now.getDate() + k); add(day.getDay() + 1, maghribOn(m, day), m); }
   }
-  return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: settings.silentMin,
+  return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: Math.max(3, settings.silentMin - g.off),
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
 let silentSupported = false, silentLogOk = false;
