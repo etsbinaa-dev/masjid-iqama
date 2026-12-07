@@ -340,6 +340,9 @@
   .smart .tx { flex:1; display:flex; flex-direction:column; }
   .smart b { font-family:"Amiri",serif; font-size:1.2rem; color:var(--accent); }
   .smart small { color:var(--muted); font-size:.8rem; }
+  .missCard { border-color:var(--accent); }
+  .missCard .ic { font-size:1.5rem; }
+  .missCard .go { color:var(--accent); font-weight:700; white-space:nowrap; }
   .smart .go .si { width:1.2rem; height:1.2rem; color:var(--muted); transform:scaleX(-1); }
   /* صفحة الأذكار: تقدّم اليوم وتمييز ما يناسب الوقت */
   .tiles button .si { width:2rem; height:2rem; }
@@ -453,6 +456,7 @@
   <div class="plist" id="list"></div>
   <div class="subline" style="justify-content:center"><span id="jumuahLine"></span></div>
   <button class="approxHint" id="approxHint" hidden>~ توقيت تقريبي غير رسمي — يمكنك تعديله ‹</button>
+  <button class="smart missCard" id="missCard" hidden><span class="ic">⏱️</span><span class="tx"><b id="missTitle"></b><small id="missSub"></small></span><span class="go">الطريق ‹</span></button>
   <button class="smart" id="smartCard" hidden><span id="smartIc"></span><span class="tx"><b id="smartTitle"></b><small id="smartSub"></small></span><span class="go"><svg class="si" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
   <button class="nearBtn" id="nearBtn">
     <span class="ic" style="color:var(--accent)"><svg class="si" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span>
@@ -1117,6 +1121,7 @@ function applyMosque(reschedule = true) {
     currentWhy === "travel" ? `أنت مسافر${currentDist ? " · على بعد " + fmtDist(currentDist) + " من أقرب مسجد مسجّل" : ""}` :
     currentWhy === "fixed" ? "اخترته يدوياً" : "اضغط على اسم المسجد لاختيار مسجدك";
   renderNearest();
+  renderMissed();
   // نعيد الضبط أيضاً إن تغيّر الوضع (يدوي/تلقائي) أو أوقات/مواقع المساجد، لأن الفحص قبل الصلاة يعتمد عليها
   const sig = JSON.stringify([cfg, currentWhy === "fixed", pins(),
     allMosques().filter(hasPos).map(m => [m.name, m.lat, m.lng, m.prayers, m.jumuah])]);
@@ -1145,6 +1150,45 @@ function renderNearest() {
     $("nearGo").textContent = "";
   }
 }
+// «فاتتك الجماعة؟»: بعد إقامة مسجدك بقليل، أقرب مسجد قريب لم يُقِم بعد وتلحقه مشياً.
+// لا نقترح إلا مسجداً وقته حقيقي (بلا ~)، في حدود 3 كم، وإقامته بعد 3 إلى 30 دقيقة.
+const MISS_AFTER = 25, MISS_KM = 3, MISS_MIN = 3, MISS_MAX = 30;
+let missTarget = null;
+// دقائق المشي التقريبية: الطريق أطول من الخط المستقيم بنحو 30%، والمشي 5 كم/س
+const walkMin = km => Math.max(1, Math.ceil(km * 1.3 / 5 * 60));
+function findMissed(now = new Date()) {
+  if (!here || !cfg || cfg.travel || !current || current.travel) return null;
+  const today = todayPrayers(now);
+  let i = -1;
+  for (let k = today.length - 1; k >= 0; k--) {
+    const t = toDate(today[k].iqama, now);
+    if (t <= now) { if ((now - t) / 60000 <= MISS_AFTER) i = k; break; }
+  }
+  if (i < 0) return null;
+  const jum = today[i].name === "الجمعة";
+  const skip = (today[i].from && today[i].from.id) || current.id;
+  let best = null;
+  for (const m of allMosques()) {
+    if (m.id === skip || !hasPos(m)) continue;
+    const d = distKm(here, m);
+    if (d > MISS_KM) continue;
+    const p = jum ? { iqama: m.jumuah, approx: m.jumApprox } : m.prayers[i];
+    if (!p || p.approx || !validTime(p.iqama)) continue;
+    const left = Math.round((toDate(p.iqama, now) - now) / 60000);
+    if (left < MISS_MIN || left > MISS_MAX || walkMin(d) > left) continue;
+    if (!best || d < best.d) best = { m, d, left, iqama: p.iqama, prayer: today[i].name };
+  }
+  return best;
+}
+function renderMissed() {
+  missTarget = findMissed();
+  $("missCard").hidden = !missTarget;
+  if (!missTarget) return;
+  const x = missTarget;
+  $("missTitle").textContent = `فاتتك جماعة ${x.prayer}؟`;
+  $("missSub").textContent = `${mosqueLabel(x.m)} يقيم ${fmt12(x.iqama)} · ${arDuration(x.left)} · ${fmtDist(x.d)}`;
+}
+$("missCard").onclick = () => { if (missTarget) openDirections(missTarget.m); };
 // مشاركة أوقات مسجد على واتساب (نص جاهز مع الموقع ورابط التطبيق)
 function shareMosque(m) {
   const lines = m.prayers.map((p, i) => `${PRAYER_LABELS[i]}: ${p.approx ? "~" : ""}${fmt12(p.iqama)}`);
@@ -2619,7 +2663,7 @@ async function updateSmart() {
   $("smartSub").textContent = sec === "kahf" ? (kp ? `قرأت ${kp}%` : "رواية ورش عن نافع") : progText(adhkarProgress(sec));
 }
 $("smartCard").onclick = () => { const s = $("smartCard").dataset.sec; s === "kahf" ? openKahf() : openAdhkar(s); };
-setInterval(() => { if (tab === "home") updateSmart(); refreshSilentNow(); }, 60000);
+setInterval(() => { if (tab === "home") { updateSmart(); renderMissed(); } refreshSilentNow(); }, 60000);
 
 // ---------- الشريط السفلي: الرئيسية، المساجد، الأذكار، الإعدادات ----------
 let tab = "home";
