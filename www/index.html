@@ -537,6 +537,7 @@
         </select>
       </label>
       <button class="moreBtn" id="silentTest" hidden>اختبر الآن وأنت داخل المسجد ‹</button>
+      <button class="moreBtn" id="silentSim" hidden>🧪 تجربة هنا: اعتبر مكاني مسجداً (دقيقة واحدة) ‹</button>
     </div>
 
     <div class="grpTitle">التذكيرات</div>
@@ -2290,6 +2291,7 @@ async function refreshSilentUi() {
   $("silentMinRow").hidden = !settings.silentOn;
   $("silentStat").hidden = !settings.silentOn;
   $("silentTest").hidden = !settings.silentOn || !silentLogOk;
+  $("silentSim").hidden = !settings.silentOn || !silentLogOk;
   let dnd = true, bg = true, log = null;
   if (settings.silentOn) {
     try { dnd = (await Alarm.dndStatus()).granted; } catch {}
@@ -2315,6 +2317,21 @@ $("silentTest").onclick = async () => {
     alert(silentOutcome(r) + (r.outcome === "silenced" ? "\n\nسيرجع الصوت بعد دقيقة." : ""));
   } catch (e) { alert("تعذّر الاختبار: " + (e.message || e)); }
   $("silentTest").disabled = false; $("silentTest").textContent = "اختبر الآن وأنت داخل المسجد ‹";
+  refreshSilentUi();
+};
+// محاكاة: نرسل موقعك الحالي على أنه «مسجد»، فيُصمت الجوال دقيقة أينما كنت ثم يرجع الصوت (لتجربة «عدم الإزعاج» والإرجاع)
+$("silentSim").onclick = async () => {
+  const btn = $("silentSim"), label = btn.textContent;
+  btn.disabled = true; btn.textContent = "جارٍ تحديد موقعك…";
+  try {
+    const pos = await getPosition();
+    const r = await Alarm.silentTest({ mins: 1, mosques: [[+pos.lat.toFixed(5), +pos.lng.toFixed(5)]] });
+    alert(silentOutcome(r) + (r.outcome === "silenced"
+      ? "\n\nانظر أعلى الشاشة: يجب أن يظهر رمز «عدم الإزعاج» 🔕 وإشعار «الجوال صامت».\nبعد دقيقة يجب أن يختفي ويرجع الصوت. ثم افتح «تشخيص» لترى النتيجة."
+      : r.outcome === "already" ? "\n\nاجعل الجوال على الرنين أولاً ثم أعد التجربة." : ""));
+    setTimeout(refreshSilentUi, 75000);
+  } catch (e) { alert("تعذّرت التجربة: " + ((e && e.message) || e)); }
+  btn.disabled = false; btn.textContent = label;
   refreshSilentUi();
 };
 $("silentOn").onchange = e => { settings.silentOn = e.target.checked; store.set("settings", settings); refreshSilentUi(); scheduleAll(); };
