@@ -749,7 +749,7 @@ const PRAYER_ICON = {
 function render() {
   const now = new Date();
   $("name").textContent = cfg.mosqueName;
-  $("note").textContent = cfg.note || "";
+  $("note").textContent = (cfg.note || "") + (cfg.note && settings.silentOn && silentSupported ? " · 🔕 الصامت التلقائي مفعّل" : "");
   const greg = now.toLocaleDateString("ar-u-nu-latn", { weekday: "long", day: "numeric", month: "long" });
   let hijri = "";
   try {
@@ -861,40 +861,40 @@ function applyPins(c, pos, list) {
 
 // ---------- الأوقات غير المعروفة ----------
 // صلاة عليها approx (أو الجمعة وعليها prayers[1].jumuah_approx) = لا يعرف من أضافها وقتها.
-// نملؤها من أقرب مسجد موثّق في نفس المدينة (حتى 30 كم)، لأن عادات المساجد المحلية (مثل الظهر 2:30)
-// أقرب من الحساب الفلكي؛ وإن لم يوجد فبالحساب: الأذان + دقائق السفر التقريبية.
+// نملؤها بالتوقيت الشائع في أكثر المساجد الموثّقة (اختيار صاحب التطبيق، فأغلبها على توقيت موحّد)؛
+// وإن لم يوجد مسجد موثّق فبالحساب: الأذان + دقائق السفر التقريبية.
 // الرقم المحفوظ معها في القاعدة احتياطي فقط (للنسخ القديمة)، ونعيد حسابه دائماً.
-const APPROX_KM = 30;
 const PKEYS = ["fajr", "dhuhr", "asr", "maghrib", "isha"];
+// «التوقيت الشائع»: لكل صلاة الوقت الذي تقيم فيه أكثر المساجد الموثّقة (والمغرب: دقائق بعد الغروب الأكثر شيوعاً)
+let stdSrc = null, stdCache = null;
+function commonTimes(list) {
+  if (stdSrc === list && stdCache) return stdCache;
+  const mode = arr => { const c = new Map(); let best = null, n = 0; for (const v of arr) { const k = c.get(v) + 1 || 1; c.set(v, k); if (k > n) { n = k; best = v; } } return best; };
+  const prayers = [0, 1, 2, 3, 4].map(i => mode(list.map(m => m.prayers[i]).filter(p => p && !p.approx && validTime(p.iqama)).map(p => p.iqama)));
+  const afterSunset = mode(list.map(m => m.prayers[3]).filter(p => p && !p.approx && typeof p.after_sunset === "number").map(p => p.after_sunset));
+  const jumuah = mode(list.filter(m => m.prayers[1] && !m.prayers[1].jumuah_approx && validTime(m.jumuah)).map(m => m.jumuah));
+  stdSrc = list; stdCache = { prayers, afterSunset, jumuah };
+  return stdCache;
+}
 function withApprox(m, list) {
   const unk = (m.prayers || []).map(p => !!(p && p.approx));
   const unkJ = !!(m.prayers && m.prayers[1] && m.prayers[1].jumuah_approx);
   if (!unk.some(Boolean) && !unkJ) return m;
-  const near = hasPos(m) ? list.filter(x => x.id !== m.id && hasPos(x) && Array.isArray(x.prayers))
-    .map(x => ({ x, d: distKm(m, x) })).filter(o => o.d <= APPROX_KM).sort((a, b) => a.d - b.d) : [];
+  const std = commonTimes(list);
   const t = hasPos(m) ? prayerTimesFor(new Date(), m.lat, m.lng) : null, off = settings.travelOff;
-  let approxFrom = "";
   const prayers = m.prayers.map((p, i) => {
     if (!p.approx) return p;
-    const src = near.find(o => o.x.prayers[i] && !o.x.prayers[i].approx);
     const q = { ...p }; delete q.after_sunset;
-    if (src) {
-      const sp = src.x.prayers[i];
-      approxFrom = approxFrom || src.x.name;
-      q.iqama = sp.iqama;
-      if (typeof sp.after_sunset === "number") q.after_sunset = sp.after_sunset;
-    } else if (t && t[PKEYS[i]] !== null) {
+    if (i === 3 && std.afterSunset !== null) { q.after_sunset = std.afterSunset; if (std.prayers[3]) q.iqama = std.prayers[3]; }
+    else if (std.prayers[i]) q.iqama = std.prayers[i];
+    else if (t && t[PKEYS[i]] !== null) {   // لا مساجد موثّقة إطلاقاً: بالحساب
       q.iqama = hhmm(t[PKEYS[i]] + off[PKEYS[i]]);
       if (i === 3) q.after_sunset = off.maghrib;
     }
     return q;
   });
-  let jumuah = m.jumuah;
-  if (unkJ) {
-    const src = near.find(o => o.x.prayers[1] && !o.x.prayers[1].jumuah_approx && validTime(o.x.jumuah));
-    jumuah = src ? src.x.jumuah : prayers[1].iqama;
-  }
-  return { ...m, prayers, jumuah, jumApprox: unkJ, approxFrom };
+  const jumuah = unkJ ? (std.jumuah || prayers[1].iqama) : m.jumuah;
+  return { ...m, prayers, jumuah, jumApprox: unkJ, approxFrom: "شائع" };
 }
 // مسجد كل أوقاته تقريبية (مثل المساجد المأخوذة من الخريطة دون أوقات)
 const allApprox = m => !!(m && (m.prayers || []).every(p => p.approx));
@@ -1416,10 +1416,17 @@ function renderMosquePage(id) {
   $("sheetTitle").textContent = m.name;
   $("sheetBody").innerHTML = `
     ${d !== null ? `<div class="subline"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> على بعد ${fmtDist(d)} منك · ${escapeHtml(districtOf(m))}</div>` : (hasPos(m) ? `<div class="subline">${escapeHtml(districtOf(m))}</div>` : "")}
-    <div class="plist">${list.map((p, i) => i === nextI
-      ? `<div class="pit next"><span class="n">${p.name}</span><span class="t">${ap(p)}${fmt12(p.iqama)}</span>
-         <div class="cd"><span>الإقامة القادمة</span><span>${arDuration(Math.max(0, Math.ceil((nextT - now) / 60000)))}</span></div></div>`
-      : `<div class="pit ${nextI > i && toDate(p.iqama, now) < now ? "past" : ""}"><span class="n">${p.name}</span><span class="t">${ap(p)}${fmt12(p.iqama)}</span></div>`).join("")}</div>
+    <div class="plist">${list.map((p, i) => {
+      const pic = `<i class="pic">${PRAYER_ICON[p.name] || ""}</i>`;
+      if (i !== nextI) return `<div class="pit ${nextI > i && toDate(p.iqama, now) < now ? "past" : ""}"><span class="n">${pic}${p.name}</span><span class="t">${ap(p)}${fmt12(p.iqama)}</span></div>`;
+      // نسبة ما مضى بين الإقامة السابقة والقادمة (لحلقة العدّ)
+      const prevT = nextI > 0 ? toDate(list[nextI - 1].iqama, now) : new Date(nextT.getTime() - 8 * 3600000);
+      const pct = Math.max(2, Math.min(100, Math.round((now - prevT) / Math.max(1, nextT - prevT) * 100)));
+      const [hm, ampm] = fmt12(p.iqama).split(" ");
+      return `<div class="pit next"><div class="nxl"><span class="n">${pic}${p.name}</span><span class="lab">${p.approx ? "الإقامة التقريبية القادمة" : "الإقامة القادمة"}</span>
+        <span class="dur">${arDuration(Math.max(0, Math.ceil((nextT - now) / 60000)))}</span></div>
+        <div class="ring" style="--p:${pct}"><b>${ap(p)}${hm}</b><small>${ampm === "ص" ? "صباحاً" : "مساءً"}</small></div></div>`;
+    }).join("")}</div>
     ${now.getDay() === 5 ? "" : `<div class="subline"><span>الجمعة ${m.jumApprox ? "~" : ""}${fmt12(m.jumuah)}</span></div>`}
     ${hasApprox(m) ? `<button class="approxHint" id="mpApprox">~ توقيت تقريبي غير رسمي — يمكنك تعديله ‹</button>` : ""}
     <div class="actRow">
@@ -1692,7 +1699,7 @@ function renderMosqueList() {
           ${hasPos(m) ? `<button class="ib" data-go="${escapeHtml(m.id)}" aria-label="الطريق"><svg class="si" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></button>` : ""}
           <button class="ib" data-edit="${escapeHtml(m.id)}" aria-label="تعديل"><svg class="si" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
         </div>
-        ${allApprox(m) ? `<button class="mApprox" data-edit="${escapeHtml(m.id)}">أوقات غير معروفة · تقريباً ${m.approxFrom ? "مثل " + escapeHtml(shortName(m.approxFrom)) : "محسوبة"} · أضِفها ‹</button>` : `
+        ${allApprox(m) ? `<button class="mApprox" data-edit="${escapeHtml(m.id)}">أوقات غير معروفة · التوقيت الشائع تقريباً · أضِفها ‹</button>` : `
         <div class="mtimes">${m.prayers.map((p, i) => { const fj = fri && i === 1 && m.jumuah, ap = fj ? m.jumApprox : p.approx;
           return `<span class="${ap ? "apx" : ""}"><small>${PN[i]}</small>${ap ? "~" : ""}${t12(fj ? m.jumuah : p.iqama)}</span>`; }).join("")}</div>`}
       </div>`;
@@ -1779,21 +1786,25 @@ function renderEdit(id, newPos) {
   const canUnk = i => isMine || (i === "J" ? jumUnk : !!(m.prayers[i] && m.prayers[i].approx));
   const unkBox = (i, on) => `<span class="unk" data-u="${i}"><input type="checkbox" id="fU${i}" ${on ? "checked" : ""}>لا أعرف</span>`;
   $("sheetTitle").textContent = isNew ? "مسجد جديد" : "تعديل الأوقات";
-  $("sheetBody").innerHTML = `<div class="form" style="display:flex;flex-direction:column;gap:8px">
-    <label>اسم المسجد <input type="text" id="fName" value="${m && !tempName(m) ? escapeHtml(m.name) : ""}" placeholder="${m && tempName(m) ? "اكتب اسمه إن كنت تعرفه" : "مثلاً: مسجد النور"}"></label>
-    <div class="hint2">لا تعرف كل الأوقات؟ اكتب ما تعرفه واختر «لا أعرف» للباقي، ويقرّبه التطبيق من أقرب مسجد أو بالحساب.</div>
-    ${prayers.map((p, i) => `<label for="fT${i}">${PRAYER_LABELS[i]}<span class="tRow">${canUnk(i) ? unkBox(i, p.approx) : ""}<input type="time" id="fT${i}" value="${p.approx ? "" : p.iqama}"></span></label>` + (i === 3 ? `
-      <label>المغرب بعد الغروب بـ<span><input type="number" id="fOff" min="0" max="60" inputmode="numeric" style="width:4.5em"
-        value="${typeof p.after_sunset === "number" && !p.approx ? p.after_sunset : ""}" placeholder="—"> دقيقة</span></label>
-      <div class="hint2" id="fSunHint"></div>` : "")).join("")}
-    <label for="fJ">الجمعة<span class="tRow">${canUnk("J") ? unkBox("J", jumUnk) : ""}<input type="time" id="fJ" value="${jumUnk ? "" : jum}"></span></label>
-    ${isMine ? `<div class="hint2">اضغط على مكان المسجد في الخريطة (النقاط الذهبية مساجد موجودة)، أو استعمل موقعك الحالي:</div>
+  const std = commonTimes(allMosques().filter(x => hasPos(x) && x.prayers.some(p => !p.approx)));
+  const stdText = [0, 1, 2, 4].map(i => std.prayers[i] ? `${PRAYER_LABELS[i]} ${fmt12(std.prayers[i])}` : "").filter(Boolean)
+    .concat(std.afterSunset !== null ? [`المغرب بعد الغروب بـ${std.afterSunset} د`] : []).join(" · ");
+  const posBlock = isMine ? `<div class="hint2">أين المسجد؟ اضغط على مكانه في الخريطة (النقاط الذهبية مساجد موجودة)، أو استعمل موقعك الحالي:</div>
       <div class="fmap" id="fMap"></div>
       <label>الموقع<input type="text" id="fPos" inputmode="decimal" dir="ltr" placeholder="18.131270,-15.963919"
         value="${m && hasPos(m) ? m.lat + "," + m.lng : (newPos ? newPos.lat.toFixed(6) + "," + newPos.lng.toFixed(6) : "")}"></label>
       <button class="bigBtn" id="fHere" type="button">📍 استعمل موقعي الحالي</button>
       <button class="bigBtn soft" id="fGmaps" type="button">افتح المكان في خرائط Google (صور أحدث) ‹</button>
-      <div class="hint2">في خرائط Google اضغط مطوّلاً على المسجد، وانسخ الرقمين الظاهرين في الأعلى، ثم الصقهما في خانة «الموقع» هنا.</div>` : ""}
+      <div class="hint2">في خرائط Google اضغط مطوّلاً على المسجد، وانسخ الرقمين الظاهرين في الأعلى، ثم الصقهما في خانة «الموقع» هنا.</div>` : "";
+  $("sheetBody").innerHTML = `<div class="form" style="display:flex;flex-direction:column;gap:8px">
+    ${posBlock}
+    <label>اسم المسجد <input type="text" id="fName" value="${m && !tempName(m) ? escapeHtml(m.name) : ""}" placeholder="${m && tempName(m) ? "اكتب اسمه إن كنت تعرفه" : "مثلاً: مسجد النور"}"></label>
+    <div class="hint2">اكتب الأوقات التي تعرفها فقط، واترك الباقي فارغاً: يملؤه التطبيق بالتوقيت الشائع في أكثر المساجد${stdText ? ` (${stdText})` : ""}.</div>
+    ${prayers.map((p, i) => `<label for="fT${i}">${PRAYER_LABELS[i]}<span class="tRow">${canUnk(i) ? unkBox(i, p.approx) : ""}<input type="time" id="fT${i}" value="${p.approx ? "" : p.iqama}"></span></label>` + (i === 3 ? `
+      <label>المغرب بعد الغروب بـ<span><input type="number" id="fOff" min="0" max="60" inputmode="numeric" style="width:4.5em"
+        value="${typeof p.after_sunset === "number" && !p.approx ? p.after_sunset : ""}" placeholder="—"> دقيقة</span></label>
+      <div class="hint2" id="fSunHint"></div>` : "")).join("")}
+    <label for="fJ">الجمعة<span class="tRow">${canUnk("J") ? unkBox("J", jumUnk) : ""}<input type="time" id="fJ" value="${jumUnk ? "" : jum}"></span></label>
     <label>${admin ? "انشر للجميع مباشرة (مشرف)" : "شارك مع الجميع (بعد المراجعة)"}<input type="checkbox" id="fShare" checked></label>
     <button class="bigBtn primary" id="fSave">حفظ</button>
     ${!isNew && m.edited ? '<button class="bigBtn" id="fReset">الرجوع للأوقات الأصلية</button>' : ""}
@@ -1861,9 +1872,8 @@ function renderEdit(id, newPos) {
     // الاسم قابل للتصحيح في كل المساجد؛ إن تُرك فارغاً يبقى الاسم الحالي
     const name = $("fName").value.trim() || (m ? m.name : "");
     if (!name) { $("fMsg").textContent = "اكتب اسم المسجد."; return; }
-    const unk = PRAYER_LABELS.map((_, i) => isUnk(i)), unkJ = isUnk("J");
-    // مسجد جديد يحتاج وقتاً واحداً على الأقل؛ أما المسجد الموجود فيمكن تصحيح اسمه وحده وأوقاته مجهولة
-    if (unk.every(Boolean) && (isNew || m.mine)) { $("fMsg").textContent = "اكتب وقت صلاة واحدة على الأقل."; return; }
+    // خانة فارغة = وقت غير معروف (يُملأ بالتوقيت الشائع)، مثل «لا أعرف»
+    const unk = PRAYER_LABELS.map((_, i) => isUnk(i) || !vals[i]), unkJ = isUnk("J") || !j;
     if (!vals.every((v, i) => unk[i] || validTime(v)) || !(unkJ || validTime(j))) {
       $("fMsg").textContent = "أكمل الأوقات، أو اختر «لا أعرف» للصلاة التي لا تعرف وقتها."; return;
     }
