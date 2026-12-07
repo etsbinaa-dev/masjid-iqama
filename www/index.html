@@ -775,7 +775,7 @@ const PRAYER_ICON = {
 function render() {
   const now = new Date();
   $("name").textContent = cfg.mosqueName;
-  $("note").textContent = settings.silentOn && silentSupported && !cfg.travel ? "🔕 الصامت التلقائي مفعّل" : "";
+  $("note").textContent = settings.silentOn && silentSupported && !cfg.travel ? "🔕 يصمت الجوال وحده في المسجد وقت الإقامة" : "";
   const greg = now.toLocaleDateString("ar-u-nu-latn", { weekday: "long", day: "numeric", month: "long" });
   let hijri = "";
   try {
