@@ -218,7 +218,7 @@
   .prRows { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .prRows label { background:var(--card); border-radius:12px; padding:8px 12px; display:flex; flex-direction:column; align-items:stretch; gap:6px; font-size:.95rem; }
   .prRows select { font-size:.95rem; padding:6px; width:100%; }
-  #travelBox[hidden], #fajrSoundBox[hidden] { display:none; }
+  #fajrSoundBox[hidden] { display:none; }
   .hint2 { color:var(--muted); font-size:.8rem; margin-top:-6px; }
   .shareBtn { background:none; border:none; color:var(--accent); font-size:.9rem; padding:4px; }
   /* ===== التصميم الجديد: رأس أخضر بزخرفة، قائمة تكبر فيها الصلاة القادمة، وشريط ثابت في الأسفل ===== */
@@ -547,18 +547,6 @@
       <input type="checkbox" id="fridayRemind">
     </label>
 
-    <div class="grpTitle">السفر</div>
-    <label for="travelSel"><span class="lt">وضع السفر<small>أبعد من 10 كم عن كل المساجد: أوقات بالحساب والتنبيهات متوقفة</small></span>
-      <select id="travelSel">
-        <option value="auto">تلقائي</option>
-        <option value="off">مُطفأ</option>
-      </select>
-    </label>
-    <div class="grp" id="travelBox">
-      <button class="moreBtn" id="travelEdit">دقائق الإقامة بعد الأذان في السفر ‹</button>
-      <div class="prRows" id="travelRows" hidden></div>
-    </div>
-
     <div class="grpTitle">المظهر</div>
     <label for="fontSel">حجم الخط
       <select id="fontSel">
@@ -716,7 +704,7 @@ if (settings.silentOn === undefined) settings.silentOn = false;
 if (!settings.silentMin) settings.silentMin = 10;
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
-if (!settings.travel) settings.travel = "auto";
+settings.travel = "auto";   // لا إعداد للسفر: خارج نواكشوط تتوقف التنبيهات وحدها
 if (!settings.travelOff) settings.travelOff = { fajr: 20, dhuhr: 15, asr: 15, maghrib: 5, isha: 15 };
 if (!settings.theme) settings.theme = "dark";
 // حجم الخط والمظهر يُطبَّقان فوراً قبل أول رسم
@@ -2094,6 +2082,9 @@ function buildSilentPlan() {
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
 let silentSupported = false, silentLogOk = false;
+// الصامت التلقائي لم يعمل بعد على الجوال كما يجب: مخفي ومطفأ حتى يُصلح (اجعلها true لإرجاعه)
+const SILENT_READY = false;
+if (!SILENT_READY && settings.silentOn) { settings.silentOn = false; store.set("settings", settings); }
 
 // نظام التنبيه الخاص بالتطبيق (كود أندرويد): يشغّل "حي على الصلاة" على صوت المنبّه فيُسمع في الوضع الصامت.
 const Alarm = Notif ? window.Capacitor.registerPlugin("IqamaAlarm") : null;
@@ -2208,12 +2199,6 @@ async function scheduleAll() {
 }
 
 // لكل صلاة: إيقاف، أو عدد الدقائق قبل الإقامة
-function renderTravelRows() {
-  const N = { fajr: "الفجر", dhuhr: "الظهر", asr: "العصر", maghrib: "المغرب", isha: "العشاء" };
-  $("travelRows").innerHTML = Object.keys(N).map(k => `<label>${N[k]}<select data-tk="${k}">${[0, 5, 10, 15, 20, 25, 30].map(o =>
-    `<option value="${o}" ${o === settings.travelOff[k] ? "selected" : ""}>+${o} د</option>`).join("")}</select></label>`).join("");
-}
-$("travelEdit").onclick = () => { const r = $("travelRows"); r.hidden = !r.hidden; $("travelEdit").textContent = r.hidden ? "دقائق الإقامة بعد الأذان في السفر ‹" : "إخفاء ⌄"; };
 function renderPrayerRows() {
   const opts = [0, 5, 10, 15, 20, 30, 45];
   $("prayerRows").innerHTML = PRAYER_KEYS.map(k => {
@@ -2265,7 +2250,7 @@ $("snoozeSel").value = String(settings.snoozeMin);
 $("snoozeSel").onchange = e => { settings.snoozeMin = Number(e.target.value); store.set("settings", settings); scheduleAll(); };
 if (Alarm) Alarm.features().then(f => {
   $("snoozeRow").hidden = !(f && f.snooze);
-  silentSupported = !!(f && f.silent);
+  silentSupported = !!(f && f.silent) && SILENT_READY;
   silentLogOk = !!(f && f.silentLog);
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
   if (f && f.silentRestore) Alarm.silentRestoreIfDue().catch(() => {});
@@ -2342,14 +2327,6 @@ $("fontSel").value = String(settings.fontPx);
 $("fontSel").onchange = e => { settings.fontPx = Number(e.target.value); store.set("settings", settings); applyLook(); };
 $("themeSel").value = settings.theme;
 $("themeSel").onchange = e => { settings.theme = e.target.value; store.set("settings", settings); applyLook(); };
-renderTravelRows();
-$("travelSel").value = settings.travel;
-$("travelBox").hidden = settings.travel === "off";
-$("travelSel").onchange = e => { settings.travel = e.target.value; store.set("settings", settings); $("travelBox").hidden = settings.travel === "off"; applyMosque(); scheduleAll(); };
-$("travelRows").addEventListener("change", e => {
-  const k = e.target.dataset.tk; if (!k) return;
-  settings.travelOff[k] = Number(e.target.value); store.set("settings", settings); renderTravelRows(); applyMosque(); scheduleAll();
-});
 $("hijriAdj").value = String(settings.hijriAdj);
 $("hijriAdj").onchange = e => { settings.hijriAdj = Number(e.target.value); store.set("settings", settings); render(); };
 // الضغط على تذكير الأذكار يفتح القسم المناسب
