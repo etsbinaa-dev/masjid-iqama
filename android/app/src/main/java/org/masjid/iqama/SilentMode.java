@@ -181,7 +181,7 @@ final class SilentMode {
     }
 
     /**
-     * يضع الجوال على الصامت (من الرنين أو الاهتزاز) إن كان إذن «عدم الإزعاج» مفعّلاً، وإلا فعلى الاهتزاز (من الرنين)،
+     * يُصمت الجوال بـ«عدم الإزعاج» (المنبّهات فقط) إن كان إذنه مفعّلاً، وإلا فالاهتزاز (من الرنين)،
      * ويجدول الرجوع بعد mins دقيقة. يرجع "silent" أو "vibrate"، أو null إن لم يتغيّر شيء (صامت أصلاً).
      */
     private static String silence(Context c, int mins) {
@@ -197,31 +197,38 @@ final class SilentMode {
             return null;
         }
         int before = am.getRingerMode();
+        int ringVol = am.getStreamVolume(AudioManager.STREAM_RING);
         boolean dnd = policyGranted(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         int filterBefore = nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? nm.getCurrentInterruptionFilter() : -1;
-        int target;
-        if (before == AudioManager.RINGER_MODE_SILENT) return null;
-        else if (dnd) target = AudioManager.RINGER_MODE_SILENT;
-        else if (before == AudioManager.RINGER_MODE_NORMAL) target = AudioManager.RINGER_MODE_VIBRATE;
-        else return null;   // على الاهتزاز أصلاً ولا إذن للصامت الكامل
-        try {
-            am.setRingerMode(target);
-        } catch (SecurityException e) {
-            if (before != AudioManager.RINGER_MODE_NORMAL) return null;
-            target = AudioManager.RINGER_MODE_VIBRATE;
+        // صامت أصلاً (بيدك): لا نلمسه، ولا نرجعه بعد الصلاة
+        if (before == AudioManager.RINGER_MODE_SILENT || filterBefore > NotificationManager.INTERRUPTION_FILTER_ALL) return null;
+        String how, mode;
+        if (dnd && nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            // التجربة على سامسونج: إرجاع وضع الرنين من الصامت يُرفض. فنستعمل «عدم الإزعاج» (المنبّهات فقط):
+            // يكتم المكالمات والإشعارات والاهتزاز، ولا نغيّر وضع الرنين أبداً، وإطفاؤه مضمون بنفس الإذن
             try {
-                am.setRingerMode(target);
-            } catch (Exception ignored) {
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS);
+            } catch (Exception e) {
                 return null;
             }
+            how = "dnd";
+            mode = "silent";
+        } else {
+            if (before != AudioManager.RINGER_MODE_NORMAL) return null;   // على الاهتزاز أصلاً ولا إذن لـ«عدم الإزعاج»
+            try {
+                am.setRingerMode(AudioManager.RINGER_MODE_VIBRATE);
+            } catch (Exception e) {
+                return null;
+            }
+            how = "ringer";
+            mode = "vibrate";
         }
-        // نحفظ وضع الصوت ووضع «عدم الإزعاج» قبل التغيير (سامسونج يفعّل «عدم الإزعاج» مع الصامت الكامل)، وموعد الإرجاع
         long until = System.currentTimeMillis() + Math.max(1, mins) * 60_000L;
-        sp.edit().putInt("before", before).putInt("set", target)
-            .putInt("filter", filterBefore).putLong("until", until).apply();
+        sp.edit().putInt("before", before).putInt("filter", filterBefore).putInt("ringVol", ringVol)
+            .putString("how", how).putLong("until", until).apply();
         scheduleRestore(c, until);
-        return target == AudioManager.RINGER_MODE_SILENT ? "silent" : "vibrate";
+        return mode;
     }
 
     /** موعد الإرجاع، وإرجاع احتياطي بعده بـ3 دقائق، وإشعار «الجوال صامت» فيه زر «أرجع الصوت الآن». */
@@ -273,37 +280,56 @@ final class SilentMode {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
         try { NotificationManagerCompat.from(c).cancel(NOTIF_ID); } catch (Exception ignored) {}
         if (!sp.contains("before")) return;
-        int before = sp.getInt("before", -1), filter = sp.getInt("filter", -1);
-        sp.edit().remove("before").remove("set").remove("filter").remove("until").apply();
-        // أولاً «عدم الإزعاج»: إن فعّله النظام مع الصامت نرجعه كما كان
-        if (filter > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyGranted(c)) {
-            NotificationManager nm = c.getSystemService(NotificationManager.class);
+        int before = sp.getInt("before", -1), filter = sp.getInt("filter", -1), ringVol = sp.getInt("ringVol", -1);
+        String how = sp.getString("how", "ringer");
+        sp.edit().remove("before").remove("set").remove("filter").remove("until").remove("ringVol").remove("how").apply();
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        boolean canZen = nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyGranted(c);
+        // أولاً «عدم الإزعاج»: نرجعه كما كان (غالباً: مطفأ)
+        if (filter > 0 && canZen) {
             try {
-                if (nm != null && nm.getCurrentInterruptionFilter() != filter) nm.setInterruptionFilter(filter);
+                if (nm.getCurrentInterruptionFilter() != filter) nm.setInterruptionFilter(filter);
             } catch (Exception ignored) {
             }
         }
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-        if (am == null || before < 0) return;
-        try {
-            if (am.getRingerMode() != before) am.setRingerMode(before);
-        } catch (Exception ignored) {
-        }
-        // لم يرجع؟ (سامسونج: «عدم الإزعاج» ما زال يكتم) نفتح «عدم الإزعاج» كلياً ثم نعيد المحاولة
-        if (am.getRingerMode() != before && before == AudioManager.RINGER_MODE_NORMAL
-            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyGranted(c)) {
+        if (am != null && before >= 0) {
             try {
-                NotificationManager nm = c.getSystemService(NotificationManager.class);
-                if (nm != null) nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
-                am.setRingerMode(before);
+                if (am.getRingerMode() != before) am.setRingerMode(before);
             } catch (Exception ignored) {
             }
+            // لم يرجع الرنين؟ (سامسونج: مستوى صوت الرنين بقي صفراً) نرفع الكتم ونرجع مستوى الصوت ثم نعيد المحاولة
+            if (am.getRingerMode() != before && before == AudioManager.RINGER_MODE_NORMAL) {
+                try {
+                    if (canZen && filter > 0) nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
+                } catch (Exception ignored) {
+                }
+                try {
+                    am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0);
+                } catch (Exception ignored) {
+                }
+                try {
+                    if (am.getStreamVolume(AudioManager.STREAM_RING) == 0) {
+                        int v = ringVol > 0 ? ringVol : Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_RING) / 2);
+                        am.setStreamVolume(AudioManager.STREAM_RING, v, 0);
+                    }
+                } catch (Exception ignored) {
+                }
+                try {
+                    am.setRingerMode(before);
+                } catch (Exception ignored) {
+                }
+            }
         }
-        // نتيجة الإرجاع تُحفظ مع آخر فحص لتظهر في «تشخيص»
+        // نتيجة الإرجاع وتفاصيلها تُحفظ مع آخر فحص لتظهر في «تشخيص»
         try {
+            int ringerNow = am != null ? am.getRingerMode() : -1;
+            int filterNow = canZen ? nm.getCurrentInterruptionFilter() : -1;
+            boolean ok = (before < 0 || ringerNow == before) && (filter <= 0 || !canZen || filterNow == filter);
             JSONObject l = lastLog(c);
             l.put("restoredAt", System.currentTimeMillis());
-            l.put("restoreOk", am.getRingerMode() == before);
+            l.put("restoreOk", ok);
+            l.put("dbg", how + " r" + before + "→" + ringerNow + " f" + filter + "→" + filterNow);
             sp.edit().putString("lastLog", l.toString()).apply();
         } catch (Exception ignored) {
         }

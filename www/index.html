@@ -2271,7 +2271,7 @@ function silentOutcome(r) {
     error: "حدث خطأ أثناء الفحص"
   }[r.outcome] || r.outcome;
   const t2 = v => new Date(v).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
-  const back = r.restoredAt ? (r.restoreOk === false ? ` · ⚠ حاول إرجاع الصوت ${t2(r.restoredAt)} ولم يرجع` : ` · رجع الصوت ${t2(r.restoredAt)}`)
+  const back = r.restoredAt ? (r.restoreOk === false ? ` · ⚠ حاول إرجاع الصوت ${t2(r.restoredAt)} ولم يرجع${r.dbg ? ` (${r.dbg})` : ""}` : ` · رجع الصوت ${t2(r.restoredAt)}`)
     : r.outcome === "silenced" ? " · لم يرجع الصوت بعد" : "";
   return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${back}`;
 }
