@@ -2082,9 +2082,7 @@ function buildSilentPlan() {
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
 let silentSupported = false, silentLogOk = false;
-// الصامت التلقائي لم يعمل بعد على الجوال كما يجب: مخفي ومطفأ حتى يُصلح (اجعلها true لإرجاعه)
-const SILENT_READY = false;
-if (!SILENT_READY && settings.silentOn) { settings.silentOn = false; store.set("settings", settings); }
+// الصامت يظهر فقط مع النظام الداخلي 12 أو أحدث (silentV2: إصلاح بقاء الجوال صامتاً بعد الصلاة)
 
 // نظام التنبيه الخاص بالتطبيق (كود أندرويد): يشغّل "حي على الصلاة" على صوت المنبّه فيُسمع في الوضع الصامت.
 const Alarm = Notif ? window.Capacitor.registerPlugin("IqamaAlarm") : null;
@@ -2250,7 +2248,7 @@ $("snoozeSel").value = String(settings.snoozeMin);
 $("snoozeSel").onchange = e => { settings.snoozeMin = Number(e.target.value); store.set("settings", settings); scheduleAll(); };
 if (Alarm) Alarm.features().then(f => {
   $("snoozeRow").hidden = !(f && f.snooze);
-  silentSupported = !!(f && f.silent) && SILENT_READY;
+  silentSupported = !!(f && f.silent && f.silentV2);
   silentLogOk = !!(f && f.silentLog);
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
   if (f && f.silentRestore) Alarm.silentRestoreIfDue().catch(() => {});
@@ -2272,7 +2270,10 @@ function silentOutcome(r) {
     noperm: r.test ? "لم يصمت: لا إذن للموقع" : "لم يصمت: لا إذن للموقع «طوال الوقت»",
     error: "حدث خطأ أثناء الفحص"
   }[r.outcome] || r.outcome;
-  return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}`;
+  const t2 = v => new Date(v).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
+  const back = r.restoredAt ? (r.restoreOk === false ? ` · ⚠ حاول إرجاع الصوت ${t2(r.restoredAt)} ولم يرجع` : ` · رجع الصوت ${t2(r.restoredAt)}`)
+    : r.outcome === "silenced" ? " · لم يرجع الصوت بعد" : "";
+  return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${back}`;
 }
 // موعد الفحص القادم من خطة الصامت
 function nextSilentCheck() {

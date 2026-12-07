@@ -44,6 +44,13 @@ public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         Context c = context.getApplicationContext();
+        // زر «أرجع الصوت الآن» في إشعار الصامت
+        if (SilentMode.ACTION_UNSILENCE.equals(intent.getAction())) {
+            SilentMode.restore(c);
+            return;
+        }
+        // شبكة أمان: أي تنبيه يصل بعد موعد إرجاع الصوت يرجعه
+        SilentMode.restoreIfDue(c);
         if (ACTION_STOP.equals(intent.getAction())) {
             stopSound();
             return;
@@ -72,6 +79,8 @@ public class AlarmReceiver extends BroadcastReceiver {
             SilentMode.restore(c);
             return;
         }
+        // الإرجاع الاحتياطي: restoreIfDue أعلاه قام بالعمل
+        if (a.optBoolean("silentBackup", false)) return;
         if (a.optBoolean("silent", false)) {
             PendingResult pr = goAsync();
             SilentMode.check(c, a, true, r -> pr.finish());
