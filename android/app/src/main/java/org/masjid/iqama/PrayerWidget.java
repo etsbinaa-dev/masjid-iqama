@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.widget.RemoteViews;
 import java.util.Calendar;
 import java.util.Locale;
@@ -24,6 +25,7 @@ import org.json.JSONObject;
 public class PrayerWidget extends AppWidgetProvider {
 
     static final String ACTION_TICK = "org.masjid.iqama.WIDGET_TICK";
+    static final String EXTRA_ACTION = "widgetAction";
     private static final String PREFS = "iqama_widget";
 
     @Override
@@ -54,16 +56,21 @@ public class PrayerWidget extends AppWidgetProvider {
         refresh(c);
     }
 
+    private static final int[] COL = { R.id.w_c0, R.id.w_c1, R.id.w_c2, R.id.w_c3, R.id.w_c4 };
+    private static final int[] COL_N = { R.id.w_n0, R.id.w_n1, R.id.w_n2, R.id.w_n3, R.id.w_n4 };
+    private static final int[] COL_T = { R.id.w_t0, R.id.w_t1, R.id.w_t2, R.id.w_t3, R.id.w_t4 };
+
     static void refresh(Context c) {
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             int[] ids = m.getAppWidgetIds(new ComponentName(c, PrayerWidget.class));
             if (ids == null || ids.length == 0) return;
             long now = System.currentTimeMillis();
-            JSONObject w = pick(c);
-            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.prayer_widget);
+            JSONObject main = load(c, "main"), w = pick(c, main);
             long nextAt = -1;
-            JSONArray today = null, next = null;
+            JSONArray dayList = null, next = null;
+            int nextIdx = -1;
+            String dayKey = null;
             boolean tomorrow = false;
             if (w != null) {
                 JSONObject days = w.optJSONObject("days");
@@ -77,51 +84,147 @@ public class PrayerWidget extends AppWidgetProvider {
                         JSONArray p = list.optJSONArray(i);
                         if (p == null) continue;
                         long at = at(day, p.optString(1));
-                        if (at > now) { next = p; nextAt = at; today = list; tomorrow = k == 1; break; }
+                        if (at > now) {
+                            next = p; nextIdx = i; nextAt = at; dayList = list; dayKey = key(day); tomorrow = k == 1;
+                            break;
+                        }
                     }
                 }
             }
-            if (next == null) {
-                v.setTextViewText(R.id.w_mosque, "أوقات الإقامة");
-                v.setTextViewText(R.id.w_prayer, "افتح التطبيق");
-                v.setTextViewText(R.id.w_time, "");
-                v.setTextViewText(R.id.w_others, "لتحديث الأوقات");
-            } else {
-                String ap = next.optInt(2, 0) == 1 ? "~" : "";
-                v.setTextViewText(R.id.w_mosque, "🕌 " + w.optString("name"));
-                v.setTextViewText(R.id.w_prayer, next.optString(0) + (tomorrow ? " (غداً)" : "") + " · الإقامة");
-                v.setTextViewText(R.id.w_time, ap + fmt12(next.optString(1)));
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < today.length(); i++) {
-                    JSONArray p = today.optJSONArray(i);
-                    if (p == null || p == next) continue;
-                    if (sb.length() > 0) sb.append(" · ");
-                    sb.append(p.optString(0)).append(' ').append(p.optInt(2, 0) == 1 ? "~" : "").append(fmt12(p.optString(1)));
+            for (int id : ids) {
+                RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.prayer_widget);
+                v.setTextViewText(R.id.w_band, band());
+                if (next == null) {
+                    v.setTextViewText(R.id.w_mosque, "أوقات الإقامة");
+                    v.setTextViewText(R.id.w_date, "");
+                    v.setTextViewText(R.id.w_prayer, "افتح التطبيق");
+                    v.setTextViewText(R.id.w_left, "لتحديث الأوقات");
+                    v.setTextViewText(R.id.w_time, "");
+                    v.setViewVisibility(R.id.w_bottom, android.view.View.GONE);
+                } else {
+                    v.setTextViewText(R.id.w_mosque, "🕌 " + w.optString("name"));
+                    String hijri = main == null ? "" : optPath(main, "hijri", dayKey);
+                    v.setTextViewText(R.id.w_date, hijri);
+                    v.setTextViewText(R.id.w_prayer, next.optString(0) + (tomorrow ? " (غداً)" : "") + " · الإقامة");
+                    v.setTextViewText(R.id.w_time, (next.optInt(2, 0) == 1 ? "~" : "") + fmt12(next.optString(1)));
+                    String adhan = adhanOf(main, dayKey, nextIdx);
+                    String left = arDuration((int) Math.ceil((nextAt - now) / 60000.0));
+                    v.setTextViewText(R.id.w_left, adhan.isEmpty() ? left : left + " · الأذان " + fmt12(adhan));
+                    // الأعمدة: صلوات يوم الصلاة القادمة، والقادمة بإطار ذهبي، وما مضى باهت
+                    boolean big = isBig(m, id);
+                    v.setViewVisibility(R.id.w_bottom, big ? android.view.View.VISIBLE : android.view.View.GONE);
+                    for (int i = 0; i < 5; i++) {
+                        JSONArray p = dayList.optJSONArray(i);
+                        if (p == null) { v.setViewVisibility(COL[i], android.view.View.GONE); continue; }
+                        v.setViewVisibility(COL[i], android.view.View.VISIBLE);
+                        v.setTextViewText(COL_N[i], p.optString(0));
+                        v.setTextViewText(COL_T[i], (p.optInt(2, 0) == 1 ? "~" : "") + fmt12short(p.optString(1)));
+                        boolean isNext = i == nextIdx, past = i < nextIdx;
+                        v.setInt(COL[i], "setBackgroundResource", isNext ? R.drawable.widget_hl : 0);
+                        v.setTextColor(COL_N[i], isNext ? 0xFFFFE39A : past ? 0x668FA0B8 : 0xFFB8C4D6);
+                        v.setTextColor(COL_T[i], isNext ? 0xFFFFE39A : past ? 0x66E8EEF6 : 0xFFE8EEF6);
+                    }
                 }
-                v.setTextViewText(R.id.w_others, sb.toString());
+                Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 0, open,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+                Intent qibla = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(EXTRA_ACTION, "qibla");
+                v.setOnClickPendingIntent(R.id.w_qibla, PendingIntent.getActivity(c, 1, qibla,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+                m.updateAppWidget(id, v);
             }
-            Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 0, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-            m.updateAppWidget(ids, v);
-            // التحديث القادم: بعد الإقامة القادمة بدقيقة (أو بعد ساعة إن لم توجد بيانات)
+            // التحديث القادم: كل دقيقة للعدّ (منبّه غير موقظ: لا يعمل والشاشة مطفأة)، أو بعد ساعة إن لم توجد بيانات
+            long at = nextAt > 0 ? Math.min(nextAt + 60_000L, (now / 60_000L + 1) * 60_000L + 1_000L) : now + 3_600_000L;
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-            if (am != null) am.set(AlarmManager.RTC, nextAt > 0 ? nextAt + 60_000L : now + 3_600_000L, tickIntent(c));
+            if (am != null) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) am.setExact(AlarmManager.RTC, at, tickIntent(c));
+                else am.set(AlarmManager.RTC, at, tickIntent(c));
+            }
         } catch (Exception ignored) {
         }
     }
 
-    /** بيانات المسجد الذي اختاره فحص الخلفية إن كانت أحدث من آخر فتح للتطبيق، وإلا بيانات التطبيق. */
-    private static JSONObject pick(Context c) {
-        SharedPreferences sp = prefs(c);
-        String key = sp.getLong("bgAt", 0) > sp.getLong("mainAt", 0) ? "bg" : "main";
+    @Override
+    public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, android.os.Bundle o) {
+        refresh(c);
+    }
+
+    /** ودجت بارتفاع كافٍ لأعمدة الصلوات (عند التصغير إلى سطرين نخفيها). */
+    private static boolean isBig(AppWidgetManager m, int id) {
         try {
-            String s = sp.getString(key, null);
-            if (s == null) s = sp.getString("main", null);
+            int h = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+            return h == 0 || h >= 105;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /** شريط زخرفة كشريط التطبيق: معيّنات ذهبية وفيروزية متناوبة. */
+    private static CharSequence band() {
+        android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+        for (int i = 0; i < 40; i++) {
+            int st = b.length();
+            b.append("◆");
+            b.setSpan(new android.text.style.ForegroundColorSpan(i % 2 == 0 ? 0xFFD4AF5A : 0xFF2BB3A6), st, b.length(), 0);
+            if (i < 39) b.append(" ");
+        }
+        return b;
+    }
+
+    private static String optPath(JSONObject o, String a, String b) {
+        JSONObject x = o.optJSONObject(a);
+        return x == null || b == null ? "" : x.optString(b, "");
+    }
+
+    private static String adhanOf(JSONObject main, String dayKey, int i) {
+        if (main == null || dayKey == null) return "";
+        JSONObject a = main.optJSONObject("adhan");
+        JSONArray l = a == null ? null : a.optJSONArray(dayKey);
+        return l == null ? "" : l.optString(i, "");
+    }
+
+    /** «بعد 25 دقيقة» / «بعد ساعة و5 دقائق» كما في التطبيق. */
+    private static String arDuration(int total) {
+        int h = total / 60, m = total % 60;
+        String mins = m == 1 ? "دقيقة" : m == 2 ? "دقيقتين" : m <= 10 ? m + " دقائق" : m + " دقيقة";
+        String hrs = h == 1 ? "ساعة" : h == 2 ? "ساعتين" : h <= 10 ? h + " ساعات" : h + " ساعة";
+        if (h == 0) return m == 0 ? "الآن" : "بعد " + mins;
+        return m == 0 ? "بعد " + hrs : "بعد " + hrs + " و" + mins;
+    }
+
+    /** بيانات المسجد الذي اختاره فحص الخلفية إن كانت أحدث من آخر فتح للتطبيق، وإلا بيانات التطبيق. */
+    private static JSONObject pick(Context c, JSONObject main) {
+        SharedPreferences sp = prefs(c);
+        if (sp.getLong("bgAt", 0) > sp.getLong("mainAt", 0)) {
+            JSONObject bg = load(c, "bg");
+            if (bg != null) return bg;
+        }
+        return main;
+    }
+
+    private static JSONObject load(Context c, String key) {
+        try {
+            String s = prefs(c).getString(key, null);
             return s == null ? null : new JSONObject(s);
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** زر القبلة في الودجت: يفتح التطبيق ويحفظ الطلب لتقرأه الواجهة. */
+    static void takeIntent(Context c, Intent i) {
+        if (i == null) return;
+        String a = i.getStringExtra(EXTRA_ACTION);
+        if (a == null) return;
+        prefs(c).edit().putString("action", a).apply();
+        i.removeExtra(EXTRA_ACTION);
+    }
+
+    static String popAction(Context c) {
+        String a = prefs(c).getString("action", "");
+        prefs(c).edit().remove("action").apply();
+        return a;
     }
 
     private static String key(Calendar d) {
@@ -142,13 +245,24 @@ public class PrayerWidget extends AppWidgetProvider {
         }
     }
 
+    /** للأعمدة الضيقة: الوقت بلا ص/م. */
+    private static String fmt12short(String hhmm) {
+        try {
+            String[] t = hhmm.split(":");
+            int h = Integer.parseInt(t[0]) % 12;
+            return (h == 0 ? 12 : h) + ":" + t[1];
+        } catch (Exception e) {
+            return hhmm;
+        }
+    }
+
     private static String fmt12(String hhmm) {
         try {
             String[] t = hhmm.split(":");
             int h = Integer.parseInt(t[0]);
             String s = h < 12 ? "ص" : "م";
             h = h % 12 == 0 ? 12 : h % 12;
-            return h + ":" + t[1] + " " + s;
+            return h + ":" + t[1] + "\u00A0" + s;   // مسافة لا تنكسر: لا تنفصل ص/م عن الوقت
         } catch (Exception e) {
             return hhmm;
         }

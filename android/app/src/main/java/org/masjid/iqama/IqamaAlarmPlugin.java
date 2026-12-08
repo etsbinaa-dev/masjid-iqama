@@ -137,6 +137,15 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("silentV2", true);
         r.put("bgLog", true);
         r.put("widget", true);
+        r.put("widget2", true);
+        call.resolve(r);
+    }
+
+    /** طلب من الودجت ينتظر الواجهة (مثل فتح القبلة)، ويُمسح بعد قراءته. */
+    @PluginMethod
+    public void widgetAction(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("action", PrayerWidget.popAction(getContext()));
         call.resolve(r);
     }
 

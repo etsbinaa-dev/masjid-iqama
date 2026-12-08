@@ -1225,21 +1225,37 @@ function findMissed(now = new Date()) {
 // ---------- الودجت على شاشة الجوال ----------
 // نرسل اسم المسجد وأوقات ثمانية أيام (المغرب يتغيّر يومياً، والجمعة مكان الظهر يوم الجمعة)
 const ymdKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-function widgetData(c, name) {
-  const days = {}, now = new Date();
+// full: للمسجد المعروض نضيف التاريخ الهجري واسم اليوم ووقت الأذان (واحد للمدينة، فلا نكرره مع كل مسجد)
+function widgetData(c, name, full = false) {
+  const days = {}, hijri = {}, adhan = {}, now = new Date();
   for (let k = 0; k < 8; k++) {
     const d = new Date(now); d.setDate(now.getDate() + k);
+    const key = ymdKey(d);
     const l = c.prayers.map((p, i) => [PRAYER_LABELS[i], i === 3 ? maghribOn(c, d) : p.iqama, p.approx ? 1 : 0]);
     if (d.getDay() === 5 && validTime(c.jumuah)) l[1] = ["الجمعة", c.jumuah, c.jumApprox ? 1 : 0];
-    days[ymdKey(d)] = l.filter(x => validTime(x[1]));
+    days[key] = l.filter(x => validTime(x[1]));
+    if (!full) continue;
+    try {
+      const hd = new Date(d.getTime() + (settings.hijriAdj || 0) * 86400000);
+      hijri[key] = `${d.toLocaleDateString("ar", { weekday: "long" })} · ${hd.toLocaleDateString("ar-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long" })}`;
+    } catch {}
+    if (typeof c.lat === "number" && !c.travel) {
+      const t = prayerTimesFor(d, c.lat, c.lng);
+      adhan[key] = PKEYS.map((pk, i) => c.prayers[i] && c.prayers[i].adhan || (t && t[pk] !== null ? hhmm(t[pk]) : ""));
+    }
   }
-  return { name, days };
+  return full ? { name, days, hijri, adhan } : { name, days };
 }
-let widgetOk = false, widgetSent = "";
+let widgetOk = false, widgetSent = "", widgetAct = false;
+// زر القبلة في الودجت يفتح التطبيق ويترك طلباً نقرؤه هنا
+function checkWidgetAction() {
+  if (!widgetAct || !Alarm) return;
+  Alarm.widgetAction().then(r => { if (r && r.action === "qibla" && $("qiblaView").hidden) openQibla(); }).catch(() => {});
+}
 function syncWidget() {
   if (!widgetOk || !cfg || !Alarm) return;
   try {
-    const w = widgetData(cfg, cfg.mosqueName), s = JSON.stringify(w);
+    const w = widgetData(cfg, cfg.mosqueName, true), s = JSON.stringify(w);
     if (s === widgetSent) return;
     widgetSent = s; Alarm.setWidget(w).catch(() => { widgetSent = ""; });
   } catch {}
@@ -2393,6 +2409,7 @@ if (Alarm) Alarm.features().then(f => {
   silentLogOk = !!(f && f.silentLog);
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
   widgetOk = !!(f && f.widget); syncWidget();
+  widgetAct = !!(f && f.widget2); checkWidgetAction();
   if (f && f.silentRestore) Alarm.silentRestoreIfDue().catch(() => {});
   $("silentBox").hidden = !silentSupported;
   if (silentSupported) { refreshSilentUi(); refreshSilentNow(); }
@@ -3054,7 +3071,7 @@ let lastUpdateCheck = Date.now();
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) { stopWatch(); return; }
   if (!(here && here.t && Date.now() - here.t < 3 * 60 * 1000) && posFresh) { posFresh = false; if (current) applyMosque(false); }
-  refreshMosques(); locate(); startWatch(); refreshBgLoc(); loadPending();
+  refreshMosques(); locate(); startWatch(); refreshBgLoc(); loadPending(); checkWidgetAction();
   if (silentSupported) { try { Alarm.silentRestoreIfDue().catch(() => {}); } catch {} refreshSilentUi(); refreshSilentNow(); }
   if (Date.now() - lastUpdateCheck > 2 * 60 * 1000) { lastUpdateCheck = Date.now(); checkUpdate(); }
 });
