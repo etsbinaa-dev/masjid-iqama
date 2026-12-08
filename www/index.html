@@ -606,6 +606,14 @@
       <label for="widgetBand"><span class="lt">شريط الزخرفة<small>في أعلى الودجت</small></span>
         <input type="checkbox" id="widgetBand">
       </label>
+      <label for="widgetNum"><span class="lt">رقم اليوم الهجري<small>كبيراً في خلفية الودجت مع اسم الشهر</small></span>
+        <select id="widgetNum">
+          <option value="0">بلا</option>
+          <option value="1">هادئ</option>
+          <option value="2">متوسط</option>
+          <option value="3">واضح</option>
+        </select>
+      </label>
     </div>
 
     <div class="grpTitle">المظهر</div>
@@ -788,6 +796,7 @@ if (!settings.silentMin15) { if (settings.silentMin === 10) settings.silentMin =
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
 if (settings.widgetAlpha === undefined) settings.widgetAlpha = 0;
+if (settings.widgetNum === undefined) settings.widgetNum = 2;
 // شريط الزخرفة مطفأ افتراضياً (يأخذ سطراً من ودجت ضيق)، ويمكن تشغيله من الإعدادات
 if (!settings.widgetBand2) { settings.widgetBand = false; settings.widgetBand2 = true; store.set("settings", settings); }
 settings.travel = "auto";   // لا إعداد للسفر: خارج نواكشوط تتوقف التنبيهات وحدها
@@ -1285,7 +1294,7 @@ function widgetData(c, name, full = false) {
       adhan[key] = PKEYS.map((pk, i) => c.prayers[i] && c.prayers[i].adhan || (t && t[pk] !== null ? hhmm(t[pk]) : ""));
     }
   }
-  return full ? { name, days, hijri, adhan, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false } } : { name, days };
+  return full ? { name, days, hijri, adhan, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, hnum: settings.widgetNum } } : { name, days };
 }
 let widgetOk = false, widgetSent = "", widgetAct = false;
 // زر القبلة في الودجت يفتح التطبيق ويترك طلباً نقرؤه هنا
@@ -2463,6 +2472,8 @@ $("silentOn").checked = settings.silentOn;
 // إعدادات الودجت: تُرسل معه فيتغيّر على الشاشة فوراً
 $("widgetAlpha").value = String(settings.widgetAlpha);
 $("widgetBand").checked = settings.widgetBand;
+$("widgetNum").value = String(settings.widgetNum);
+$("widgetNum").onchange = e => { settings.widgetNum = Number(e.target.value); store.set("settings", settings); syncWidget(); };
 $("widgetAlpha").onchange = e => { settings.widgetAlpha = Number(e.target.value); store.set("settings", settings); syncWidget(); };
 $("widgetBand").onchange = e => { settings.widgetBand = e.target.checked; store.set("settings", settings); syncWidget(); };
 $("silentMin").value = String(settings.silentMin);

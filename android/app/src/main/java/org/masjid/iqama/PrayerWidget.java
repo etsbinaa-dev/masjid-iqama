@@ -61,6 +61,59 @@ public class PrayerWidget extends AppWidgetProvider {
     private static android.graphics.Typeface amiri;
 
     /** اسم اليوم مرسوماً بخط أميري الذهبي. */
+    private static final String[] MONTHS = { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
+    private static final float[] HN_ALPHA = { 0f, 0.16f, 0.25f, 0.35f };
+    private static String hbKey;
+    private static android.graphics.Bitmap hbImg;
+
+    /** رقم اليوم الهجري كبيراً بخط أميري واسم الشهر فوقه، أبيض شفاف بحجم الودجت. النص مثل «28 جمادى الآخرة 1448 هـ». */
+    private static android.graphics.Bitmap hijriBitmap(Context c, AppWidgetManager m, int id, String hijri, float a) {
+        try {
+            String day = null; StringBuilder mon = new StringBuilder();
+            for (String t : hijri.replaceAll("[\\u200e\\u200f\\u061c]", "").trim().split("\\s+")) {
+                if (t.matches("\\d{1,2}") && day == null) day = t;
+                else if (t.matches("\\d{3,}") || t.equals("هـ")) continue;
+                else { if (mon.length() > 0) mon.append(' '); mon.append(t); }
+            }
+            if (day == null) return null;
+            android.os.Bundle o = m.getAppWidgetOptions(id);
+            int wdp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), hdp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+            if (wdp <= 0 || hdp <= 0) { wdp = 320; hdp = 170; }
+            String key = day + "|" + mon + "|" + wdp + "|" + hdp + "|" + a;
+            if (key.equals(hbKey) && hbImg != null) return hbImg;
+            if (amiri == null) amiri = androidx.core.content.res.ResourcesCompat.getFont(c, R.font.amiri_bold);
+            float d = Math.min(2f, c.getResources().getDisplayMetrics().density);
+            int W = Math.max(1, (int) (wdp * d)), H = Math.max(1, (int) (hdp * d));
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(b);
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setTypeface(amiri);
+            p.setTextAlign(android.graphics.Paint.Align.CENTER);
+            android.graphics.Rect r = new android.graphics.Rect();
+            // الرقم: ارتفاعه 92% من الودجت، في الوسط
+            p.setTextSize(100);
+            p.getTextBounds(day, 0, day.length(), r);
+            p.setTextSize(100 * Math.min(H * 0.92f / Math.max(1, r.height()), W * 0.8f / Math.max(1, r.width())));
+            p.getTextBounds(day, 0, day.length(), r);
+            p.setColor(android.graphics.Color.argb((int) (255 * a), 255, 255, 255));
+            cv.drawText(day, W / 2f, H / 2f - r.exactCenterY(), p);
+            // اسم الشهر: أوضح قليلاً، يعبر وسط الرقم، وعرضه لا يتجاوز 90%
+            String ms = mon.toString();
+            if (!ms.isEmpty()) {
+                p.setTextSize(100);
+                p.getTextBounds(ms, 0, ms.length(), r);
+                p.setTextSize(100 * Math.min(H * 0.30f / Math.max(1, r.height()), W * 0.9f / Math.max(1, r.width())));
+                p.getTextBounds(ms, 0, ms.length(), r);
+                p.setColor(android.graphics.Color.argb((int) (255 * Math.min(1f, a * 2.2f)), 255, 255, 255));
+                cv.drawText(ms, W / 2f, H * 0.52f - r.exactCenterY(), p);
+            }
+            hbKey = key; hbImg = b;
+            return b;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static android.graphics.Bitmap dayBitmap(Context c, String text, float k) {
         try {
             if (amiri == null) amiri = androidx.core.content.res.ResourcesCompat.getFont(c, R.font.amiri_bold);
@@ -142,7 +195,12 @@ public class PrayerWidget extends AppWidgetProvider {
                     v.setViewVisibility(R.id.w_bottom, android.view.View.GONE);
                 } else {
                     String hijri = main == null ? "" : optPath(main, "hijri", key(today));
-                    v.setTextViewText(R.id.w_date, hijri);
+                    // رقم اليوم الهجري خلفيةً (0 بلا، 1 هادئ، 2 متوسط، 3 واضح)؛ وحينها سطر التاريخ يعرض الميلادي
+                    int hn = st == null ? 2 : Math.max(0, Math.min(3, st.optInt("hnum", 2)));
+                    android.graphics.Bitmap hb = hn == 0 ? null : hijriBitmap(c, m, id, hijri, HN_ALPHA[hn]);
+                    v.setViewVisibility(R.id.w_hbg, hb == null ? android.view.View.GONE : android.view.View.VISIBLE);
+                    if (hb != null) v.setImageViewBitmap(R.id.w_hbg, hb);
+                    v.setTextViewText(R.id.w_date, hb == null ? hijri : today.get(Calendar.DAY_OF_MONTH) + " " + MONTHS[today.get(Calendar.MONTH)] + " " + today.get(Calendar.YEAR));
                     // سطر واحد للصلاة والمسجد، والعدّ تحته «الإقامة بعد ...» (يوفّر سطراً فتظهر أوقات الأعمدة كاملة)
                     // بلا «(غداً)»: الأعمدة والعدّ توضّح ذلك؛ والاسم الطويل نحذف «مسجد» من أوله قبل أن يُقطع
                     String mName = w.optString("name"), line = next.optString(0) + " · " + mName;
