@@ -24,30 +24,38 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
         android:gravity="center_vertical"
         android:layoutDirection="rtl"
         android:orientation="horizontal">
+        <ImageView
+            android:id="@+id/w_day"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="اليوم"
+            android:scaleType="fitStart" />
         <TextView
-            android:id="@+id/w_mosque"
+            android:id="@+id/w_date"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginStart="10dp"
             android:ellipsize="end"
-            android:singleLine="true"
-            android:textColor="#7FD6CB"
-            android:textDirection="rtl"
-            android:textSize="13sp" />
-        <TextView
-            android:id="@+id/w_date"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
             android:singleLine="true"
             android:textColor="#8FA0B8"
             android:textDirection="rtl"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/w_mosque"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="#7FD6CB"
+        android:textDirection="rtl"
+        android:textSize="13sp" />
 
     <LinearLayout
         android:layout_width="match_parent"

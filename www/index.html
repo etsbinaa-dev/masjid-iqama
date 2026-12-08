@@ -573,6 +573,21 @@
       <input type="checkbox" id="fridayRemind">
     </label>
 
+    <div class="grp" id="widgetBox" hidden>
+      <div class="grpTitle">الودجت على شاشة الجوال</div>
+      <label for="widgetAlpha">الشفافية
+        <select id="widgetAlpha">
+          <option value="0">معتم</option>
+          <option value="1">25%</option>
+          <option value="2">50%</option>
+          <option value="3">75%</option>
+        </select>
+      </label>
+      <label for="widgetBand"><span class="lt">شريط الزخرفة<small>في أعلى الودجت</small></span>
+        <input type="checkbox" id="widgetBand">
+      </label>
+    </div>
+
     <div class="grpTitle">المظهر</div>
     <label for="fontSel">حجم الخط
       <select id="fontSel">
@@ -752,6 +767,8 @@ if (!settings.silentMin) settings.silentMin = 15;
 if (!settings.silentMin15) { if (settings.silentMin === 10) settings.silentMin = 15; settings.silentMin15 = true; store.set("settings", settings); }
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
+if (settings.widgetAlpha === undefined) settings.widgetAlpha = 0;
+if (settings.widgetBand === undefined) settings.widgetBand = true;
 settings.travel = "auto";   // لا إعداد للسفر: خارج نواكشوط تتوقف التنبيهات وحدها
 if (!settings.travelOff) settings.travelOff = { fajr: 20, dhuhr: 15, asr: 15, maghrib: 5, isha: 15 };
 if (!settings.theme) settings.theme = "dark";
@@ -1237,14 +1254,15 @@ function widgetData(c, name, full = false) {
     if (!full) continue;
     try {
       const hd = new Date(d.getTime() + (settings.hijriAdj || 0) * 86400000);
-      hijri[key] = `${d.toLocaleDateString("ar", { weekday: "long" })} · ${hd.toLocaleDateString("ar-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long" })}`;
+      // اسم اليوم يرسمه الودجت بخط أميري؛ هنا التاريخ الهجري فقط
+      hijri[key] = hd.toLocaleDateString("ar-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" });
     } catch {}
     if (typeof c.lat === "number" && !c.travel) {
       const t = prayerTimesFor(d, c.lat, c.lng);
       adhan[key] = PKEYS.map((pk, i) => c.prayers[i] && c.prayers[i].adhan || (t && t[pk] !== null ? hhmm(t[pk]) : ""));
     }
   }
-  return full ? { name, days, hijri, adhan } : { name, days };
+  return full ? { name, days, hijri, adhan, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false } } : { name, days };
 }
 let widgetOk = false, widgetSent = "", widgetAct = false;
 // زر القبلة في الودجت يفتح التطبيق ويترك طلباً نقرؤه هنا
@@ -2411,6 +2429,7 @@ if (Alarm) Alarm.features().then(f => {
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
   widgetOk = !!(f && f.widget); syncWidget();
   widgetAct = !!(f && f.widget2); checkWidgetAction();
+  $("widgetBox").hidden = !(f && f.widget3);
   if (f && f.silentRestore) Alarm.silentRestoreIfDue().catch(() => {});
   $("silentBox").hidden = !silentSupported;
   if (silentSupported) { refreshSilentUi(); refreshSilentNow(); }
@@ -2418,6 +2437,11 @@ if (Alarm) Alarm.features().then(f => {
   if ((silentSupported && settings.silentOn) || widgetOk) scheduleAll();
 }).catch(() => {});
 $("silentOn").checked = settings.silentOn;
+// إعدادات الودجت: تُرسل معه فيتغيّر على الشاشة فوراً
+$("widgetAlpha").value = String(settings.widgetAlpha);
+$("widgetBand").checked = settings.widgetBand;
+$("widgetAlpha").onchange = e => { settings.widgetAlpha = Number(e.target.value); store.set("settings", settings); syncWidget(); };
+$("widgetBand").onchange = e => { settings.widgetBand = e.target.checked; store.set("settings", settings); syncWidget(); };
 $("silentMin").value = String(settings.silentMin);
 // نص نتيجة فحص الصامت (من النظام الداخلي)
 function silentOutcome(r) {

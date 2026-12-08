@@ -56,6 +56,30 @@ public class PrayerWidget extends AppWidgetProvider {
         refresh(c);
     }
 
+    private static final int[] BG = { R.drawable.widget_bg_0, R.drawable.widget_bg_1, R.drawable.widget_bg_2, R.drawable.widget_bg_3 };
+    private static final String[] DAYS = { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
+    private static android.graphics.Typeface amiri;
+
+    /** اسم اليوم مرسوماً بخط أميري الذهبي. */
+    private static android.graphics.Bitmap dayBitmap(Context c, String text) {
+        try {
+            if (amiri == null) amiri = androidx.core.content.res.ResourcesCompat.getFont(c, R.font.amiri_bold);
+            float dp = c.getResources().getDisplayMetrics().density;
+            android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            p.setTypeface(amiri);
+            p.setTextSize(22 * dp);
+            p.setColor(0xFFE0BB63);
+            android.graphics.Paint.FontMetrics fm = p.getFontMetrics();
+            int w = (int) Math.ceil(p.measureText(text)) + (int) (4 * dp);
+            int h = (int) Math.ceil(fm.descent - fm.ascent);
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), android.graphics.Bitmap.Config.ARGB_8888);
+            new android.graphics.Canvas(b).drawText(text, 2 * dp, -fm.ascent, p);
+            return b;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static final int[] COL = { R.id.w_c0, R.id.w_c1, R.id.w_c2, R.id.w_c3, R.id.w_c4 };
     private static final int[] COL_N = { R.id.w_n0, R.id.w_n1, R.id.w_n2, R.id.w_n3, R.id.w_n4 };
     private static final int[] COL_T = { R.id.w_t0, R.id.w_t1, R.id.w_t2, R.id.w_t3, R.id.w_t4 };
@@ -94,6 +118,16 @@ public class PrayerWidget extends AppWidgetProvider {
             for (int id : ids) {
                 RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.prayer_widget);
                 v.setTextViewText(R.id.w_band, band());
+                // إعدادات الودجت من التطبيق: الشفافية (0 معتم ... 3) وشريط الزخرفة
+                JSONObject st = main == null ? null : main.optJSONObject("style");
+                int alpha = st == null ? 0 : Math.max(0, Math.min(3, st.optInt("alpha", 0)));
+                v.setInt(R.id.w_root, "setBackgroundResource", BG[alpha]);
+                v.setViewVisibility(R.id.w_band, st == null || st.optBoolean("band", true) ? android.view.View.VISIBLE : android.view.View.GONE);
+                // اليوم بخط أميري ذهبي (صورة، لأن الودجت لا يقبل خطوطاً خاصة مباشرة)
+                Calendar today = Calendar.getInstance();
+                today.setTimeInMillis(now);
+                android.graphics.Bitmap dayImg = dayBitmap(c, DAYS[today.get(Calendar.DAY_OF_WEEK) - 1]);
+                if (dayImg != null) v.setImageViewBitmap(R.id.w_day, dayImg);
                 if (next == null) {
                     v.setTextViewText(R.id.w_mosque, "أوقات الإقامة");
                     v.setTextViewText(R.id.w_date, "");
@@ -103,7 +137,7 @@ public class PrayerWidget extends AppWidgetProvider {
                     v.setViewVisibility(R.id.w_bottom, android.view.View.GONE);
                 } else {
                     v.setTextViewText(R.id.w_mosque, "🕌 " + w.optString("name"));
-                    String hijri = main == null ? "" : optPath(main, "hijri", dayKey);
+                    String hijri = main == null ? "" : optPath(main, "hijri", key(today));
                     v.setTextViewText(R.id.w_date, hijri);
                     v.setTextViewText(R.id.w_prayer, next.optString(0) + (tomorrow ? " (غداً)" : "") + " · الإقامة");
                     v.setTextViewText(R.id.w_time, (next.optInt(2, 0) == 1 ? "~" : "") + fmt12(next.optString(1)));
