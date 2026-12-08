@@ -56,7 +56,7 @@ public class PrayerWidget extends AppWidgetProvider {
         refresh(c);
     }
 
-    private static final int[] BG = { R.drawable.widget_bg_0, R.drawable.widget_bg_1, R.drawable.widget_bg_2, R.drawable.widget_bg_3 };
+    private static final int[] BG = { R.drawable.widget_bg_0, R.drawable.widget_bg_1, R.drawable.widget_bg_2, R.drawable.widget_bg_3, R.drawable.widget_bg_4 };
     private static final String[] DAYS = { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
     private static android.graphics.Typeface amiri;
 
@@ -120,7 +120,7 @@ public class PrayerWidget extends AppWidgetProvider {
                 v.setTextViewText(R.id.w_band, band());
                 // إعدادات الودجت من التطبيق: الشفافية (0 معتم ... 3) وشريط الزخرفة
                 JSONObject st = main == null ? null : main.optJSONObject("style");
-                int alpha = st == null ? 0 : Math.max(0, Math.min(3, st.optInt("alpha", 0)));
+                int alpha = st == null ? 0 : Math.max(0, Math.min(4, st.optInt("alpha", 0)));
                 v.setInt(R.id.w_root, "setBackgroundResource", BG[alpha]);
                 v.setViewVisibility(R.id.w_band, st == null || st.optBoolean("band", true) ? android.view.View.VISIBLE : android.view.View.GONE);
                 // اليوم بخط أميري ذهبي (صورة، لأن الودجت لا يقبل خطوطاً خاصة مباشرة)
@@ -129,20 +129,19 @@ public class PrayerWidget extends AppWidgetProvider {
                 android.graphics.Bitmap dayImg = dayBitmap(c, DAYS[today.get(Calendar.DAY_OF_WEEK) - 1]);
                 if (dayImg != null) v.setImageViewBitmap(R.id.w_day, dayImg);
                 if (next == null) {
-                    v.setTextViewText(R.id.w_mosque, "أوقات الإقامة");
                     v.setTextViewText(R.id.w_date, "");
                     v.setTextViewText(R.id.w_prayer, "افتح التطبيق");
                     v.setTextViewText(R.id.w_left, "لتحديث الأوقات");
                     v.setTextViewText(R.id.w_time, "");
                     v.setViewVisibility(R.id.w_bottom, android.view.View.GONE);
                 } else {
-                    v.setTextViewText(R.id.w_mosque, "🕌 " + w.optString("name"));
                     String hijri = main == null ? "" : optPath(main, "hijri", key(today));
                     v.setTextViewText(R.id.w_date, hijri);
-                    v.setTextViewText(R.id.w_prayer, next.optString(0) + (tomorrow ? " (غداً)" : "") + " · الإقامة");
+                    // سطر واحد للصلاة والمسجد، والعدّ تحته «الإقامة بعد ...» (يوفّر سطراً فتظهر أوقات الأعمدة كاملة)
+                    v.setTextViewText(R.id.w_prayer, next.optString(0) + (tomorrow ? " (غداً)" : "") + " · " + w.optString("name"));
                     v.setTextViewText(R.id.w_time, (next.optInt(2, 0) == 1 ? "~" : "") + fmt12(next.optString(1)));
                     String adhan = adhanOf(main, dayKey, nextIdx);
-                    String left = arDuration((int) Math.ceil((nextAt - now) / 60000.0));
+                    String left = "الإقامة " + arDuration((int) Math.ceil((nextAt - now) / 60000.0));
                     v.setTextViewText(R.id.w_left, adhan.isEmpty() ? left : left + " · الأذان " + fmt12(adhan));
                     // الأعمدة: صلوات يوم الصلاة القادمة، والقادمة بإطار ذهبي، وما مضى باهت
                     boolean big = isBig(m, id);

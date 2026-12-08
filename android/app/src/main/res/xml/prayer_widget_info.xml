@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- يتحدّث الودجت وحده بعد كل إقامة (منبّه غير موقظ)، وكل 30 دقيقة احتياطاً -->
+<!-- بلا حد أقصى للعرض: يتمدد حتى عرض الشاشة كاملاً (كان targetCellWidth يحدّه في سامسونج). يتحدّث الودجت وحده بعد كل إقامة (منبّه غير موقظ)، وكل 30 دقيقة احتياطاً -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_desc"
     android:initialLayout="@layout/prayer_widget"
-    android:minWidth="320dp"
+    android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="60dp"
+    android:maxResizeWidth="2000dp"
+    android:maxResizeHeight="1000dp"
     android:resizeMode="horizontal|vertical"
-    android:targetCellWidth="4"
-    android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />
