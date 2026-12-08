@@ -34,11 +34,18 @@ final class SilentMode {
     interface Done { void with(JSONObject result); }
 
     private static final String PREFS = "iqama_silent";
-    private static final float NEAR_M = 100f;
-    // داخل المبنى قد يكون خطأ الموقع كبيراً؛ نتسامح معه حتى 150 م
-    private static final float MAX_SLACK_M = 150f;
-    private static final long WAIT_MS = 12000;
-    private static final long MAX_AGE_MS = 10 * 60 * 1000L;
+    // داخل المسجد = في حدود 50 م من موقعه، وبموقع دقته 50 م أو أفضل.
+    // (كان 100 م + هامش حتى 150 م: فصمت الجوال في بيت على بعد 80 م من المسجد)
+    private static final float NEAR_M = 50f;
+    private static final float MAX_ACC_M = 50f;
+    // نطلب الشبكة وGPS معاً ونأخذ الأدق؛ نتوقف فوراً إن جاء موقع دقيق جداً
+    private static final long WAIT_MS = 15000;
+    private static final float GOOD_ACC_M = 20f;
+    private static final long MAX_AGE_MS = 2 * 60 * 1000L;
+    // «لست في المسجد»: أماكن حفظها صاحب الجوال لا يصمت فيها أبداً (في حدود 40 م)
+    private static final float EXCL_M = 40f;
+    private static final int EXCL_MAX = 20;
+    static final String ACTION_NOT_MOSQUE = "org.masjid.iqama.NOT_MOSQUE";
     static final int RESTORE_ID = 3999;
     // إرجاع احتياطي بعد الموعد بـ3 دقائق، لو تأخر الأول أو لم يصل
     static final int BACKUP_ID = 3998;
@@ -75,25 +82,36 @@ final class SilentMode {
             return;
         }
         final boolean[] fired = { false };
-        final CancellationSignal cancel = new CancellationSignal();
+        final Location[] best = { null };
+        final int[] pending = { 0 };
+        final java.util.List<CancellationSignal> signals = new java.util.ArrayList<>();
         class Got {
             void with(Location loc) {
                 synchronized (fired) {
                     if (fired[0]) return;
                     fired[0] = true;
                 }
+                for (CancellationSignal cs : signals) try { cs.cancel(); } catch (Exception ignored) {}
                 JSONObject r;
                 try {
                     if (loc == null) loc = lastKnown(lm);
                     if (loc == null) {
                         r = result("noloc", -1, -1, null, background);
                     } else {
-                        float acc = loc.hasAccuracy() ? loc.getAccuracy() : 0f;
+                        float acc = loc.hasAccuracy() ? loc.getAccuracy() : 9999f;
                         float d = nearest(loc, a.optJSONArray("mosques"));
-                        if (d < 0 || d > NEAR_M + Math.min(MAX_SLACK_M, acc)) {
+                        if (d < 0 || d > NEAR_M) {
                             r = result("far", d, acc, null, background);
+                        } else if (acc > MAX_ACC_M) {
+                            // قريب لكن الموقع غير دقيق: لا نصمت (عدم الصمت أهون من الصمت خارج المسجد)
+                            r = result("weak", d, acc, null, background);
+                        } else if (background && excluded(c, loc)) {
+                            r = result("excluded", d, acc, null, background);
                         } else {
                             String mode = silence(c, a.optInt("mins", 10));
+                            if (mode != null) c.getSharedPreferences(PREFS, 0).edit()
+                                .putString("silLat", String.valueOf(loc.getLatitude()))
+                                .putString("silLng", String.valueOf(loc.getLongitude())).apply();
                             r = result(mode == null ? "already" : "silenced", d, acc, mode, background);
                         }
                     }
@@ -104,22 +122,89 @@ final class SilentMode {
             }
         }
         Got got = new Got();
-        // داخل المبنى قد يضعف GPS، فنبدأ بموقع الشبكة إن وُجد
-        String provider = null;
-        if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) provider = LocationManager.NETWORK_PROVIDER;
-        else if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) provider = LocationManager.GPS_PROVIDER;
-        if (provider != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (!net && !gps)) {
+            got.with(null);
+            return;
+        }
+        java.util.List<String> providers = new java.util.ArrayList<>();
+        if (net) providers.add(LocationManager.NETWORK_PROVIDER);
+        if (gps) providers.add(LocationManager.GPS_PROVIDER);
+        pending[0] = providers.size();
+        for (String p : providers) {
+            CancellationSignal cs = new CancellationSignal();
+            signals.add(cs);
             try {
-                lm.getCurrentLocation(provider, cancel, ContextCompat.getMainExecutor(c), got::with);
-                new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                    cancel.cancel();
-                    got.with(null);
-                }, WAIT_MS);
-                return;
-            } catch (Exception ignored) {
+                lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
+                    boolean good, last;
+                    synchronized (fired) {
+                        if (fired[0]) return;
+                        if (l != null && (best[0] == null || acc(l) < acc(best[0]))) best[0] = l;
+                        good = l != null && acc(l) <= GOOD_ACC_M;
+                        last = --pending[0] <= 0;
+                    }
+                    if (good || last) got.with(best[0]);
+                });
+            } catch (Exception e) {
+                boolean last;
+                synchronized (fired) { last = --pending[0] <= 0; }
+                if (last) got.with(best[0]);
             }
         }
-        got.with(null);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> got.with(best[0]), WAIT_MS);
+    }
+
+    private static float acc(Location l) {
+        return l.hasAccuracy() ? l.getAccuracy() : 9999f;
+    }
+
+    /** هل هذا المكان من الأماكن التي قال صاحب الجوال إنها ليست مسجداً؟ */
+    private static boolean excluded(Context c, Location here) {
+        JSONArray ex = exclusions(c);
+        float[] d = new float[1];
+        for (int i = 0; i < ex.length(); i++) {
+            JSONArray p = ex.optJSONArray(i);
+            if (p == null) continue;
+            Location.distanceBetween(here.getLatitude(), here.getLongitude(), p.optDouble(0), p.optDouble(1), d);
+            if (d[0] <= EXCL_M) return true;
+        }
+        return false;
+    }
+
+    static JSONArray exclusions(Context c) {
+        try {
+            return new JSONArray(c.getSharedPreferences(PREFS, 0).getString("excl", "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    static void clearExclusions(Context c) {
+        c.getSharedPreferences(PREFS, 0).edit().remove("excl").apply();
+    }
+
+    /** زر «لست في المسجد»: يرجع الصوت ويحفظ مكان الصمت حتى لا يصمت فيه مرة أخرى. */
+    static void notMosque(Context c) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        try {
+            String la = sp.getString("silLat", null), ln = sp.getString("silLng", null);
+            if (la != null && ln != null) {
+                JSONArray ex = exclusions(c), out = new JSONArray();
+                int from = Math.max(0, ex.length() - (EXCL_MAX - 1));   // نُبقي أحدث الأماكن فقط
+                for (int i = from; i < ex.length(); i++) out.put(ex.get(i));
+                out.put(new JSONArray().put(Double.parseDouble(la)).put(Double.parseDouble(ln)));
+                sp.edit().putString("excl", out.toString()).apply();
+            }
+        } catch (Exception ignored) {
+        }
+        restore(c);
+        try {
+            JSONObject l = lastLog(c);
+            l.put("notMosque", true);
+            sp.edit().putString("lastLog", l.toString()).apply();
+        } catch (Exception ignored) {
+        }
     }
 
     private static JSONObject result(String outcome, float dist, float acc, String mode, boolean background) {
@@ -269,7 +354,10 @@ final class SilentMode {
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
-                .addAction(0, "أرجع الصوت الآن", pi);
+                .addAction(0, "أرجع الصوت الآن", pi)
+                .addAction(0, "لست في المسجد", PendingIntent.getBroadcast(c, NOTIF_ID + 1,
+                    new Intent(c, AlarmReceiver.class).setAction(ACTION_NOT_MOSQUE),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
             NotificationManagerCompat.from(c).notify(NOTIF_ID, b.build());
         } catch (Exception ignored) {
         }

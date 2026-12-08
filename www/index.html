@@ -2229,7 +2229,7 @@ function buildSilentPlan() {
   return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: Math.max(3, settings.silentMin - g.off),
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
-let silentSupported = false, silentLogOk = false;
+let silentSupported = false, silentLogOk = false, silentV3 = false;
 // هل الجوال صامت الآن منّا؟ آخر فحص أصمته ولم يُسجَّل إرجاع بعد (وحدّ أقصى 40 دقيقة احتياطاً)
 let silentNow = false;
 async function refreshSilentNow() {
@@ -2407,6 +2407,7 @@ if (Alarm) Alarm.features().then(f => {
   $("snoozeRow").hidden = !(f && f.snooze);
   silentSupported = !!(f && f.silent && f.silentV2);
   silentLogOk = !!(f && f.silentLog);
+  silentV3 = !!(f && f.silentV3);
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
   widgetOk = !!(f && f.widget); syncWidget();
   widgetAct = !!(f && f.widget2); checkWidgetAction();
@@ -2427,6 +2428,8 @@ function silentOutcome(r) {
     silenced: `صمت الجوال (${r.mode === "silent" ? "صامت كامل" : "اهتزاز"}) · ${where}`,
     already: `لم يتغيّر شيء: الجوال صامت أو على الاهتزاز أصلاً · ${where}`,
     far: `لم يصمت: ${where}`,
+    weak: `لم يصمت: قريب من مسجد لكن دقة الموقع ضعيفة · ${where}`,
+    excluded: `لم يصمت: هذا مكان قلت إنه ليس مسجداً · ${where}`,
     noloc: "لم يصمت: تعذّر تحديد الموقع (فعّل الموقع/GPS)",
     noperm: r.test ? "لم يصمت: لا إذن للموقع" : "لم يصمت: لا إذن للموقع «طوال الوقت»",
     error: "حدث خطأ أثناء الفحص"
@@ -2434,7 +2437,7 @@ function silentOutcome(r) {
   const t2 = v => new Date(v).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
   const back = r.restoredAt ? (r.restoreOk === false ? ` · ⚠ حاول إرجاع الصوت ${t2(r.restoredAt)} ولم يرجع${r.dbg ? ` (${r.dbg})` : ""}` : ` · رجع الصوت ${t2(r.restoredAt)}`)
     : r.outcome === "silenced" ? " · لم يرجع الصوت بعد" : "";
-  return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${back}`;
+  return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${back}${r.notMosque ? " · ضغطت «لست في المسجد» فحُفظ المكان" : ""}`;
 }
 // موعد الفحص القادم من خطة الصامت
 function nextSilentCheck() {
@@ -2458,16 +2461,25 @@ async function refreshSilentUi() {
     try { bg = (await Alarm.bgLocationStatus()).granted; } catch {}
     try { log = await Alarm.silentLog(); } catch {}
     const nx = nextSilentCheck();
+    let excl = 0;
+    if (silentV3) { try { excl = (await Alarm.silentExclusions()).count || 0; } catch {} }
     const mark = ok => ok ? '<span class="ok">✓</span>' : '<span class="no">✗</span>';
     $("silentStat").innerHTML = `${mark(dnd)} إذن «عدم الإزعاج» ${dnd ? "" : "(دونه: اهتزاز فقط)"}<br>
       ${mark(bg)} الموقع «طوال الوقت» ${bg ? "" : "(دونه لا يعمل والتطبيق مغلق)"}<br>
       <b>الفحص القادم:</b> ${nx ? nx.toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" }) : "—"}<br>
-      <b>آخر نتيجة:</b> ${escapeHtml(silentOutcome(log))}`;
+      <b>آخر نتيجة:</b> ${escapeHtml(silentOutcome(log))}` +
+      (excl ? `<br><b>أماكن لا يصمت فيها:</b> ${excl} (من زر «لست في المسجد») <button class="linkBtn" id="exclClear">مسحها</button>` : "");
   }
   $("dndBtn").hidden = !settings.silentOn || dnd;
   syncPerm(); syncDiag();
   refreshBgLoc();
 }
+$("silentStat").addEventListener("click", async e => {
+  if (e.target.id !== "exclClear") return;
+  if (!confirm("مسح الأماكن المحفوظة؟ سيعود الصامت يعمل فيها إن كانت قرب مسجد.")) return;
+  try { await Alarm.clearSilentExclusions(); } catch {}
+  refreshSilentUi();
+});
 $("silentTest").onclick = async () => {
   $("silentTest").disabled = true; $("silentTest").textContent = "جارٍ تحديد موقعك…";
   const pool = allMosques().filter(hasPos);

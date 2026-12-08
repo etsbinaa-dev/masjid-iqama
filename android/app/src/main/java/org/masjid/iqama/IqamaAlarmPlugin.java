@@ -138,7 +138,22 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("bgLog", true);
         r.put("widget", true);
         r.put("widget2", true);
+        r.put("silentV3", true);
         call.resolve(r);
+    }
+
+    /** عدد الأماكن المحفوظة «لست في المسجد». */
+    @PluginMethod
+    public void silentExclusions(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("count", SilentMode.exclusions(getContext()).length());
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void clearSilentExclusions(PluginCall call) {
+        SilentMode.clearExclusions(getContext());
+        call.resolve();
     }
 
     /** طلب من الودجت ينتظر الواجهة (مثل فتح القبلة)، ويُمسح بعد قراءته. */

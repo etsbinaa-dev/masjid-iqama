@@ -49,6 +49,10 @@ public class AlarmReceiver extends BroadcastReceiver {
             SilentMode.restore(c);
             return;
         }
+        if (SilentMode.ACTION_NOT_MOSQUE.equals(intent.getAction())) {
+            SilentMode.notMosque(c);
+            return;
+        }
         // شبكة أمان: أي تنبيه يصل بعد موعد إرجاع الصوت يرجعه
         SilentMode.restoreIfDue(c);
         if (ACTION_STOP.equals(intent.getAction())) {
