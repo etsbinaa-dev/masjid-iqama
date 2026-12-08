@@ -746,7 +746,10 @@ if (!settings.sound) settings.sound = "hayya";
 if (!settings.fajrSound) settings.fajrSound = "same";
 if (settings.snoozeMin === undefined) settings.snoozeMin = 5;
 if (settings.silentOn === undefined) settings.silentOn = false;
-if (!settings.silentMin) settings.silentMin = 10;
+// المدة الافتراضية 15 دقيقة: بعض المساجد ينتظر الإمام 5 دقائق بعد الإقامة إن تأخر.
+// من كان على 10 (الافتراضي القديم) ينتقل مرة واحدة إلى 15، ويبقى حراً في تغييرها بعد ذلك
+if (!settings.silentMin) settings.silentMin = 15;
+if (!settings.silentMin15) { if (settings.silentMin === 10) settings.silentMin = 15; settings.silentMin15 = true; store.set("settings", settings); }
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
 settings.travel = "auto";   // لا إعداد للسفر: خارج نواكشوط تتوقف التنبيهات وحدها
