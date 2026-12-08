@@ -148,7 +148,9 @@ public class PrayerWidget extends AppWidgetProvider {
                     v.setTextViewText(R.id.w_prayer, next.optString(0) + (tomorrow ? " (غداً)" : "") + " · " + w.optString("name"));
                     v.setTextViewText(R.id.w_time, (next.optInt(2, 0) == 1 ? "~" : "") + fmt12(next.optString(1)));
                     String adhan = adhanOf(main, dayKey, nextIdx);
-                    String left = arDuration((int) Math.ceil((nextAt - now) / 60000.0));
+                    int mins = (int) Math.ceil((nextAt - now) / 60000.0);
+                    // مع الأذان وأكثر من ساعة: صيغة قصيرة (بعد 9 س 24 د) حتى لا ينقطع السطر
+                    String left = adhan.isEmpty() || mins < 60 ? arDuration(mins) : shortDuration(mins);
                     v.setTextViewText(R.id.w_left, adhan.isEmpty() ? left : left + " · الأذان " + fmt12short(adhan));
                     // الأعمدة: صلوات يوم الصلاة القادمة، والقادمة بإطار ذهبي، وما مضى باهت
                     boolean big = isBig(m, id);
@@ -243,6 +245,11 @@ public class PrayerWidget extends AppWidgetProvider {
     }
 
     /** «بعد 25 دقيقة» / «بعد ساعة و5 دقائق» كما في التطبيق. */
+    private static String shortDuration(int total) {
+        int h = total / 60, m = total % 60;
+        return m == 0 ? "بعد " + h + " س" : "بعد " + h + " س " + m + " د";
+    }
+
     private static String arDuration(int total) {
         int h = total / 60, m = total % 60;
         String mins = m == 1 ? "دقيقة" : m == 2 ? "دقيقتين" : m <= 10 ? m + " دقائق" : m + " دقيقة";
