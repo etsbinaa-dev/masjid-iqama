@@ -95,7 +95,6 @@ public class PrayerWidget extends AppWidgetProvider {
             JSONArray dayList = null, next = null;
             int nextIdx = -1;
             String dayKey = null;
-            boolean tomorrow = false;
             if (w != null) {
                 JSONObject days = w.optJSONObject("days");
                 for (int k = 0; k < 2 && next == null && days != null; k++) {
@@ -109,7 +108,7 @@ public class PrayerWidget extends AppWidgetProvider {
                         if (p == null) continue;
                         long at = at(day, p.optString(1));
                         if (at > now) {
-                            next = p; nextIdx = i; nextAt = at; dayList = list; dayKey = key(day); tomorrow = k == 1;
+                            next = p; nextIdx = i; nextAt = at; dayList = list; dayKey = key(day);
                             break;
                         }
                     }
@@ -145,7 +144,10 @@ public class PrayerWidget extends AppWidgetProvider {
                     String hijri = main == null ? "" : optPath(main, "hijri", key(today));
                     v.setTextViewText(R.id.w_date, hijri);
                     // سطر واحد للصلاة والمسجد، والعدّ تحته «الإقامة بعد ...» (يوفّر سطراً فتظهر أوقات الأعمدة كاملة)
-                    v.setTextViewText(R.id.w_prayer, next.optString(0) + (tomorrow ? " (غداً)" : "") + " · " + w.optString("name"));
+                    // بلا «(غداً)»: الأعمدة والعدّ توضّح ذلك؛ والاسم الطويل نحذف «مسجد» من أوله قبل أن يُقطع
+                    String mName = w.optString("name"), line = next.optString(0) + " · " + mName;
+                    if (line.length() > 21 && mName.startsWith("مسجد ")) line = next.optString(0) + " · " + mName.substring(5);
+                    v.setTextViewText(R.id.w_prayer, line);
                     v.setTextViewText(R.id.w_time, (next.optInt(2, 0) == 1 ? "~" : "") + fmt12(next.optString(1)));
                     String adhan = adhanOf(main, dayKey, nextIdx);
                     int mins = (int) Math.ceil((nextAt - now) / 60000.0);
