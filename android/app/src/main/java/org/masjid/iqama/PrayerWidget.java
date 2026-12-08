@@ -148,8 +148,8 @@ public class PrayerWidget extends AppWidgetProvider {
                     v.setTextViewText(R.id.w_prayer, next.optString(0) + (tomorrow ? " (غداً)" : "") + " · " + w.optString("name"));
                     v.setTextViewText(R.id.w_time, (next.optInt(2, 0) == 1 ? "~" : "") + fmt12(next.optString(1)));
                     String adhan = adhanOf(main, dayKey, nextIdx);
-                    String left = "الإقامة " + arDuration((int) Math.ceil((nextAt - now) / 60000.0));
-                    v.setTextViewText(R.id.w_left, adhan.isEmpty() ? left : left + " · الأذان " + fmt12(adhan));
+                    String left = arDuration((int) Math.ceil((nextAt - now) / 60000.0));
+                    v.setTextViewText(R.id.w_left, adhan.isEmpty() ? left : left + " · الأذان " + fmt12short(adhan));
                     // الأعمدة: صلوات يوم الصلاة القادمة، والقادمة بإطار ذهبي، وما مضى باهت
                     boolean big = isBig(m, id);
                     v.setViewVisibility(R.id.w_bottom, big ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -201,8 +201,9 @@ public class PrayerWidget extends AppWidgetProvider {
             android.os.Bundle o = m.getAppWidgetOptions(id);
             int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
             if (w <= 0 || h <= 0) return 1f;
-            float k = Math.min(w / 300f, h / 170f);
-            return Math.max(0.8f, Math.min(1.5f, k));
+            // المرجع 320×200 dp: في ودجت أقصر تصغر النصوص قليلاً حتى لا تُقصّ أوقات الأعمدة
+            float k = Math.min(w / 320f, h / 200f);
+            return Math.max(0.7f, Math.min(1.5f, k));
         } catch (Exception e) {
             return 1f;
         }
@@ -211,7 +212,7 @@ public class PrayerWidget extends AppWidgetProvider {
     private static boolean isBig(AppWidgetManager m, int id) {
         try {
             int h = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            return h == 0 || h >= 140;
+            return h == 0 || h >= 130;
         } catch (Exception e) {
             return true;
         }
