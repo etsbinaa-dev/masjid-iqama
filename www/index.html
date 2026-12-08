@@ -769,7 +769,8 @@ if (!settings.silentMin15) { if (settings.silentMin === 10) settings.silentMin =
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
 if (settings.widgetAlpha === undefined) settings.widgetAlpha = 0;
-if (settings.widgetBand === undefined) settings.widgetBand = true;
+// شريط الزخرفة مطفأ افتراضياً (يأخذ سطراً من ودجت ضيق)، ويمكن تشغيله من الإعدادات
+if (!settings.widgetBand2) { settings.widgetBand = false; settings.widgetBand2 = true; store.set("settings", settings); }
 settings.travel = "auto";   // لا إعداد للسفر: خارج نواكشوط تتوقف التنبيهات وحدها
 if (!settings.travelOff) settings.travelOff = { fajr: 20, dhuhr: 15, asr: 15, maghrib: 5, isha: 15 };
 if (!settings.theme) settings.theme = "dark";

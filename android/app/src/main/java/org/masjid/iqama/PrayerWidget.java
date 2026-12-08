@@ -61,13 +61,13 @@ public class PrayerWidget extends AppWidgetProvider {
     private static android.graphics.Typeface amiri;
 
     /** اسم اليوم مرسوماً بخط أميري الذهبي. */
-    private static android.graphics.Bitmap dayBitmap(Context c, String text) {
+    private static android.graphics.Bitmap dayBitmap(Context c, String text, float k) {
         try {
             if (amiri == null) amiri = androidx.core.content.res.ResourcesCompat.getFont(c, R.font.amiri_bold);
             float dp = c.getResources().getDisplayMetrics().density;
             android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             p.setTypeface(amiri);
-            p.setTextSize(22 * dp);
+            p.setTextSize(26 * k * dp);
             p.setColor(0xFFE0BB63);
             android.graphics.Paint.FontMetrics fm = p.getFontMetrics();
             int w = (int) Math.ceil(p.measureText(text)) + (int) (4 * dp);
@@ -126,7 +126,14 @@ public class PrayerWidget extends AppWidgetProvider {
                 // اليوم بخط أميري ذهبي (صورة، لأن الودجت لا يقبل خطوطاً خاصة مباشرة)
                 Calendar today = Calendar.getInstance();
                 today.setTimeInMillis(now);
-                android.graphics.Bitmap dayImg = dayBitmap(c, DAYS[today.get(Calendar.DAY_OF_WEEK) - 1]);
+                // الحجم يتكيّف مع حجم الودجت: يكبر النص كلما كبّرته (المرجع 300×170 dp)
+                float k = scale(m, id);
+                android.graphics.Bitmap dayImg = dayBitmap(c, DAYS[today.get(Calendar.DAY_OF_WEEK) - 1], k);
+                sp(v, R.id.w_date, 14, k);
+                sp(v, R.id.w_prayer, 20, k);
+                sp(v, R.id.w_left, 15, k);
+                sp(v, R.id.w_time, 40, k);
+                for (int i = 0; i < 5; i++) { sp(v, COL_N[i], 13, k); sp(v, COL_T[i], 17, k); }
                 if (dayImg != null) v.setImageViewBitmap(R.id.w_day, dayImg);
                 if (next == null) {
                     v.setTextViewText(R.id.w_date, "");
@@ -154,8 +161,8 @@ public class PrayerWidget extends AppWidgetProvider {
                         v.setTextViewText(COL_T[i], (p.optInt(2, 0) == 1 ? "~" : "") + fmt12short(p.optString(1)));
                         boolean isNext = i == nextIdx, past = i < nextIdx;
                         v.setInt(COL[i], "setBackgroundResource", isNext ? R.drawable.widget_hl : 0);
-                        v.setTextColor(COL_N[i], isNext ? 0xFFFFE39A : past ? 0x668FA0B8 : 0xFFB8C4D6);
-                        v.setTextColor(COL_T[i], isNext ? 0xFFFFE39A : past ? 0x66E8EEF6 : 0xFFE8EEF6);
+                        v.setTextColor(COL_N[i], isNext ? 0xFFFFE39A : past ? 0xAAD0D8E4 : 0xFFD0D8E4);
+                        v.setTextColor(COL_T[i], isNext ? 0xFFFFE39A : past ? 0xAAFFFFFF : 0xFFFFFFFF);
                     }
                 }
                 Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -184,10 +191,27 @@ public class PrayerWidget extends AppWidgetProvider {
     }
 
     /** ودجت بارتفاع كافٍ لأعمدة الصلوات (عند التصغير إلى سطرين نخفيها). */
+    private static void sp(RemoteViews v, int id, float size, float k) {
+        v.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_SP, Math.round(size * k));
+    }
+
+    /** نسبة تكبير النصوص من حجم الودجت الفعلي (بين 0.8 و1.5). */
+    private static float scale(AppWidgetManager m, int id) {
+        try {
+            android.os.Bundle o = m.getAppWidgetOptions(id);
+            int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+            if (w <= 0 || h <= 0) return 1f;
+            float k = Math.min(w / 300f, h / 170f);
+            return Math.max(0.8f, Math.min(1.5f, k));
+        } catch (Exception e) {
+            return 1f;
+        }
+    }
+
     private static boolean isBig(AppWidgetManager m, int id) {
         try {
             int h = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            return h == 0 || h >= 105;
+            return h == 0 || h >= 140;
         } catch (Exception e) {
             return true;
         }

@@ -4,7 +4,7 @@
     android:description="@string/widget_desc"
     android:initialLayout="@layout/prayer_widget"
     android:minWidth="250dp"
-    android:minHeight="110dp"
+    android:minHeight="170dp"
     android:minResizeWidth="180dp"
     android:minResizeHeight="60dp"
     android:maxResizeWidth="2000dp"
