@@ -23,11 +23,13 @@ import org.json.JSONObject;
  */
 final class LocationCheck {
 
-    // موقع الشبكة أولاً (سريع داخل المباني)، ثم GPS إن لم يأتِ
-    private static final long NET_WAIT_MS = 8000;
-    private static final long GPS_WAIT_MS = 15000;
-    // آخر موقع معروف لا نعتمده إن كان أقدم من 20 دقيقة (كان 3 ساعات فيختار مسجد البيت وأنت خارجه)
-    private static final long MAX_AGE_MS = 20 * 60 * 1000L;
+    // نطلب موقع الشبكة وGPS معاً ونأخذ الأدق؛ نتوقف فوراً إن جاء موقع دقيق، وإلا ننتظر حتى 20 ثانية
+    private static final long WAIT_MS = 20000;
+    private static final float GOOD_ACC = 50f;
+    // موقع أضعف دقة من هذا لا يغيّر المسجد (المساجد متقاربة، فقد يختار مسجداً آخر خطأً)
+    private static final float MAX_ACC = 300f;
+    // آخر موقع معروف لا نعتمده إن كان أقدم من 10 دقائق (الفحص يتكرر كل 15 دقيقة فالأفضل إبقاء التنبيه)
+    private static final long MAX_AGE_MS = 10 * 60 * 1000L;
     private static final String PREFS = "iqama_bg";
     // أبعد من 10 كم عن كل المساجد المحفوظة = سفر: يتوقف تنبيه هذه الصلاة حتى الرجوع
     private static final float TRAVEL_M = 10_000f;
@@ -60,15 +62,21 @@ final class LocationCheck {
             return;
         }
         final boolean[] done = { false };
+        final Location[] best = { null };
+        final String[] bestSrc = { null };
+        final int[] pending = { 0 };
+        final java.util.List<CancellationSignal> signals = new java.util.ArrayList<>();
         class Finish {
             void with(Location loc, String src) {
                 synchronized (done) {
                     if (done[0]) return;
                     done[0] = true;
                 }
+                for (CancellationSignal s : signals) try { s.cancel(); } catch (Exception ignored) {}
                 try {
                     if (loc == null) { loc = lastKnown(lm); src = "last"; }
                     if (loc == null) log(c, slot, "noloc", null, -1, null);
+                    else if (loc.hasAccuracy() && loc.getAccuracy() > MAX_ACC) log(c, slot, "weak", loc, -1, src);
                     else apply(c, slot, loc, src);
                 } catch (Exception e) {
                     log(c, slot, "error", null, -1, null);
@@ -85,33 +93,36 @@ final class LocationCheck {
             return;
         }
         Handler handler = new Handler(Looper.getMainLooper());
-        // GPS بعد فشل الشبكة (أو مباشرة إن كانت الشبكة مطفأة)
-        Runnable tryGps = () -> {
-            if (!gps) { finish.with(null, null); return; }
-            CancellationSignal cg = new CancellationSignal();
+        java.util.List<String> providers = new java.util.ArrayList<>();
+        if (net) providers.add(LocationManager.NETWORK_PROVIDER);
+        if (gps) providers.add(LocationManager.GPS_PROVIDER);
+        pending[0] = providers.size();
+        for (String p : providers) {
+            CancellationSignal cs = new CancellationSignal();
+            signals.add(cs);
+            final String src = LocationManager.GPS_PROVIDER.equals(p) ? "gps" : "net";
             try {
-                lm.getCurrentLocation(LocationManager.GPS_PROVIDER, cg, ContextCompat.getMainExecutor(c), l -> finish.with(l, "gps"));
-                handler.postDelayed(() -> { cg.cancel(); finish.with(null, null); }, GPS_WAIT_MS);
+                lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
+                    boolean good, last;
+                    synchronized (done) {
+                        if (done[0]) return;
+                        if (l != null && (best[0] == null || acc(l) < acc(best[0]))) { best[0] = l; bestSrc[0] = src; }
+                        good = l != null && acc(l) <= GOOD_ACC;
+                        last = --pending[0] <= 0;
+                    }
+                    if (good || last) finish.with(best[0], bestSrc[0]);
+                });
             } catch (Exception e) {
-                finish.with(null, null);
+                boolean last;
+                synchronized (done) { last = --pending[0] <= 0; }
+                if (last) finish.with(best[0], bestSrc[0]);
             }
-        };
-        if (!net) { tryGps.run(); return; }
-        CancellationSignal cn = new CancellationSignal();
-        final boolean[] netDone = { false };
-        try {
-            lm.getCurrentLocation(LocationManager.NETWORK_PROVIDER, cn, ContextCompat.getMainExecutor(c), l -> {
-                synchronized (netDone) { if (netDone[0]) return; netDone[0] = true; }
-                if (l != null) finish.with(l, "net"); else tryGps.run();
-            });
-            handler.postDelayed(() -> {
-                synchronized (netDone) { if (netDone[0]) return; netDone[0] = true; }
-                cn.cancel();
-                tryGps.run();
-            }, NET_WAIT_MS);
-        } catch (Exception e) {
-            tryGps.run();
         }
+        handler.postDelayed(() -> finish.with(best[0], bestSrc[0]), WAIT_MS);
+    }
+
+    private static float acc(Location l) {
+        return l.hasAccuracy() ? l.getAccuracy() : 9999f;
     }
 
     @SuppressLint("MissingPermission")
@@ -156,13 +167,48 @@ final class LocationCheck {
         if (alarms != null) for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);
             if (a != null && a.optInt("id") == slot) {
-                IqamaAlarms.updateOne(c, a);
-                JSONObject r = log(c, slot, "applied", here, bestD, src);
+                String outcome = "applied";
+                JSONObject cur = IqamaAlarms.find(c, slot);
+                long now = System.currentTimeMillis();
+                long chosenAt = todayAt(a, a.optInt("hour") * 60 + a.optInt("minute"), now);
+                boolean same = cur != null && cur.optInt("hour") == a.optInt("hour")
+                    && cur.optInt("minute") == a.optInt("minute") && cur.optString("body").equals(a.optString("body"));
+                // تنبيه الأقرب مضى وقته اليوم، وتنبيه المسجد السابق لم يرنّ بعد: لا نتركه يضيع
+                if (!same && cur != null && !cur.optBoolean("off", false) && chosenAt > 0 && chosenAt <= now
+                        && todayAt(cur, cur.optInt("hour") * 60 + cur.optInt("minute"), now) > now) {
+                    if (todayAt(a, a.optInt("iq", -1), now) > now) {
+                        // إقامة الأقرب لم تأتِ بعد: يرنّ تنبيهه الآن
+                        IqamaAlarms.store(c, a);
+                        IqamaAlarms.setAlarm(c, a, now + 2000);
+                        outcome = "late";
+                    } else {
+                        // إقامة الأقرب مضت أيضاً: يبقى تنبيه المسجد السابق كما هو
+                        log(c, slot, "passed", here, bestD, src);
+                        return;
+                    }
+                } else {
+                    IqamaAlarms.updateOne(c, a);
+                }
+                JSONObject r = log(c, slot, outcome, here, bestD, src);
                 try { r.put("body", a.optString("body")); c.getSharedPreferences(PREFS, 0).edit().putString("last", r.toString()).apply(); } catch (Exception ignored) {}
                 return;
             }
         }
         log(c, slot, "noalarm", here, bestD, src);
+    }
+
+    /** موعد اليوم (بالدقائق منذ منتصف الليل) لهذا التنبيه، أو -1 إن لم يكن اليوم من أيامه. */
+    private static long todayAt(JSONObject a, int mins, long now) {
+        if (mins < 0) return -1;
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.setTimeInMillis(now);
+        int wd = a.optInt("weekday", 0);
+        if (wd != 0 && cal.get(java.util.Calendar.DAY_OF_WEEK) != wd) return -1;
+        cal.set(java.util.Calendar.HOUR_OF_DAY, mins / 60);
+        cal.set(java.util.Calendar.MINUTE, mins % 60);
+        cal.set(java.util.Calendar.SECOND, 0);
+        cal.set(java.util.Calendar.MILLISECOND, 0);
+        return cal.getTimeInMillis();
     }
 
     private static JSONObject log(Context c, int slot, String outcome, Location here, float dist, String src) {

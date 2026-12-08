@@ -38,6 +38,11 @@ public final class IqamaAlarms {
 
     /** يستبدل تنبيهاً واحداً (بنفس الرقم) ويجدوله؛ يُستعمل بعد اختيار أقرب مسجد. */
     static void updateOne(Context c, JSONObject item) {
+        if (store(c, item)) scheduleNext(c, item);
+    }
+
+    /** يحفظ التنبيه (بنفس الرقم) دون جدولته؛ false إن لم يوجد تنبيه بهذا الرقم. */
+    static boolean store(Context c, JSONObject item) {
         JSONArray alarms = load(c);
         for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);
@@ -47,10 +52,10 @@ public final class IqamaAlarms {
                 } catch (Exception ignored) {
                 }
                 prefs(c).edit().putString(KEY, alarms.toString()).apply();
-                scheduleNext(c, item);
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     static JSONArray loadVariants(Context c) {
