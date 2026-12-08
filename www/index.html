@@ -311,6 +311,8 @@
   .pit.next .n { font-size:1.6rem; }
   .pit.next .n .az { display:inline; margin:0; margin-inline-start:6px; }
   .pit.next .n .az::before { content:"· "; }
+  .pit.next .n .az.sr { display:block; margin-top:2px; }
+  .pit.next .n .az.sr::before { content:none; }
   .ring { width:96px; height:96px; }
   .ring b { font-size:1.5rem; }
   /* أضيق أكثر: حتى مع خط الجوال الكبير تظهر الرئيسية كلها بلا نزول */
@@ -394,14 +396,16 @@
   .mrow .mtop { display:flex; align-items:center; gap:6px; }
   .mrow .mtop .nm { flex:1; min-width:0; font-size:1.05rem; font-weight:600; }
   .mrow .dist { color:var(--muted); font-size:.8rem; white-space:nowrap; }
+  .mrow .mUpd { color:var(--muted); font-size:.72rem; margin-top:6px; }
+  .mrow .mUpd.old { color:var(--gold1, var(--accent)); }
   .mrow .ib { border:none; padding:6px; color:var(--accent); border-radius:10px; }
   .mrow .ib .si { width:1.25rem; height:1.25rem; }
   .mrow .fav { padding:4px; color:var(--muted); }
   .mrow .fav .si { width:1.3rem; height:1.3rem; }
   .mrow .fav.on { color:var(--accent); } .mrow .fav.on .si { fill:currentColor; }
   .mtimes { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; text-align:center; }
-  .mtimes span { background:var(--bg); border-radius:8px; padding:4px 0; font-size:.88rem; font-variant-numeric:tabular-nums; }
-  .mtimes small { display:block; color:var(--muted); font-size:.68rem; }
+  .mtimes span { background:var(--bg); border-radius:8px; padding:4px 0; font-size:1rem; font-variant-numeric:tabular-nums; }
+  .mtimes small { display:block; color:var(--muted); font-size:.8rem; }
   .mrow.auto { flex-direction:row; align-items:center; }
   .mrow.auto .info { flex:1; }
   .radio { width:22px; height:22px; border-radius:50%; border:2px solid var(--muted); flex:none; position:relative; }
@@ -487,6 +491,7 @@
     <button class="where whereLink" id="whereLink"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> <span id="whereText"></span><span class="wGo" id="whereMore"> · الطريق ‹</span></button>
     <div class="note bandNote" id="note"></div>
     <div class="where" id="accWarn" style="color:var(--gold1);margin-top:4px" hidden></div>
+    <button class="bgLoc" id="permHome" hidden>⚠️ ينقص إذن ليعمل التطبيق كاملاً · أكمل ‹</button>
     <button class="bgLoc" id="bgLocBtn" hidden>📍 ليتغيّر المسجد تلقائياً وأنت خارج التطبيق: اسمح بالموقع «طوال الوقت»</button>
   </div>
   <button class="updateBar" id="updateBar" hidden></button>
@@ -511,7 +516,7 @@
 </div>
 
 <div class="wrap page" id="pgAdhkar" hidden>
-  <div class="pageTitle">الأذكار والقرآن</div>
+  <div class="pageTitle">الأذكار</div>
   <div class="tiles adhkarRow">
     <button class="adhkarBtn" data-sec="morning"><svg class="si" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><small>أذكار</small><span>الصباح</span><small class="prog" id="prog_morning"></small></button>
     <button class="adhkarBtn" data-sec="evening"><svg class="si" viewBox="0 0 24 24"><path d="M3 18h18M5 21h14"/><path d="M7 18a5 5 0 0 1 10 0"/><path d="M12 4v4M4.6 9.6l1.4 1.4M19.4 9.6L18 11"/></svg><small>أذكار</small><span>المساء</span><small class="prog" id="prog_evening"></small></button>
@@ -532,6 +537,7 @@
       <div class="permT">⚠️ ينقص إذن ليعمل التطبيق كاملاً</div>
       <button class="permRow" id="bgLocBtn2" hidden><span>📍 الموقع «طوال الوقت»<small>ليتغيّر المسجد ويعمل الصامت والتطبيق مغلق</small></span><b>اسمح ‹</b></button>
       <button class="permRow" id="dndBtn" hidden><span>🔕 «عدم الإزعاج»<small>للصامت الكامل، ودونه اهتزاز فقط</small></span><b>اسمح ‹</b></button>
+      <button class="permRow" id="notifBtn" hidden><span>🔔 الإشعارات<small>ليظهر اسم الصلاة والمسجد مع التنبيه</small></span><b>اسمح ‹</b></button>
       <button class="permRow" id="exactBtn" hidden><span>⏰ التنبيه في الوقت الدقيق<small>دونه قد يتأخر التنبيه دقائق</small></span><b>اسمح ‹</b></button>
     </div>
 
@@ -623,11 +629,11 @@
         <option value="light">فاتح</option>
       </select>
     </label>
-    <label for="hijriAdj">التاريخ الهجري
+    <label for="hijriAdj"><span class="lt">تعديل التاريخ الهجري<small>إن خالف رؤية الهلال في بلدك</small></span>
       <select id="hijriAdj">
-        <option value="-1">ناقص يوم</option>
-        <option value="0">كما هو</option>
-        <option value="1">زائد يوم</option>
+        <option value="-1">يوم أقل</option>
+        <option value="0">بدون تعديل</option>
+        <option value="1">يوم أكثر</option>
       </select>
     </label>
 
@@ -890,7 +896,7 @@ function render() {
   $("list").innerHTML = shown.map((p, i) => {
     const az = p => (adhanOf(p, i) ? `<small class="az">الأذان ${fmt12(adhanOf(p, i))}</small>` : "") +
       // الشروق داخل سطر الفجر بدل سطر منفصل
-      (i === 0 && sunrise ? `<small class="az">الشروق ${fmt12(sunrise)}</small>` : "") +
+      (i === 0 && sunrise ? `<small class="az sr">الشروق ${fmt12(sunrise)}</small>` : "") +
       (p.from ? `<small class="az">في ${escapeHtml(shortName(p.from.name))}</small>` : "");
     const ap = cfg.travel || p.approx ? "~" : "";   // في السفر، أو وقت غير معروف: الإقامة تقريبية
     if (i === nextIdx) {
@@ -1884,12 +1890,20 @@ const mosqueLabel = m => m.name === "مسجد بلا اسم" || unnamedNear().ha
 let openGrps = new Set();
 let contrib = store.get("contribMosques", []);
 function addContrib(id) { if (id && !contrib.includes(id)) { contrib = [...contrib, id]; store.set("contribMosques", contrib); } }
+// «حُدّثت أوقاته منذ ...»: يطمئن المصلّي أن الأوقات حديثة، وما مضى عليه أكثر من 3 أشهر يظهر بلون التنبيه
+function updLine(m) {
+  const t = m.updated_at && Date.parse(m.updated_at);
+  if (!t) return "";
+  const old = Date.now() - t > 90 * 864e5;
+  return `<div class="mUpd${old ? " old" : ""}">حُدّثت أوقاته ${agoAr(t)}${old ? " · قد تكون تغيّرت" : ""}</div>`;
+}
 function renderMosqueList() {
   const q = normAr($("mSearch") ? $("mSearch").value : "");
   const all = allMosques().map(m => ({ m, d: here && hasPos(m) ? distKm(here, m) : null }))
     .sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9));
   const t12 = v => fmt12(v).replace(/ [صم]$/, "");
   const isSel = m => choice.mode === "fixed" && choice.id === m.id;
+  const isCur = m => isSel(m) || (current && !current.travel && current.id === m.id);
   // يوم الجمعة نعرض وقت الجمعة مكان الظهر
   const fri = new Date().getDay() === 5;
   const PN = ["الفجر", fri ? "الجمعة" : "الظهر", "العصر", "المغرب", "العشاء"];
@@ -1897,14 +1911,15 @@ function renderMosqueList() {
   const nowD = new Date();
   const nxOf = m => { const i = m.prayers.findIndex((p, k) => toDate(fri && k === 1 && m.jumuah ? m.jumuah : p.iqama, nowD) > nowD); return i === -1 ? 0 : i; };
   const row = ({ m, d }) => `
-      <div class="mrow ${isSel(m) ? "sel" : ""}" data-id="${escapeHtml(m.id)}">
+      <div class="mrow ${isCur(m) ? "sel" : ""}" data-id="${escapeHtml(m.id)}">
         <div class="mtop">
-          <div class="nm">${escapeHtml(mosqueLabel(m))}${m.mine ? '<span class="tag">أضفته</span>' : ""}${m.edited ? '<span class="tag">معدّل</span>' : ""}${allApprox(m) ? '<span class="tag">تقريبي</span>' : ""}${isSel(m) ? '<span class="tag on">مسجدك</span>' : ""}</div>
+          <div class="nm">${escapeHtml(mosqueLabel(m))}${m.mine ? '<span class="tag">أضفته</span>' : ""}${m.edited ? '<span class="tag">معدّل</span>' : ""}${allApprox(m) ? '<span class="tag">تقريبي</span>' : ""}${isCur(m) ? '<span class="tag on">✓ مسجدك</span>' : ""}</div>
           ${d !== null ? `<span class="dist">${fmtDist(d)}</span>` : ""}
         </div>
         ${allApprox(m) ? `<button class="mApprox" data-edit="${escapeHtml(m.id)}">أوقات غير معروفة · التوقيت الشائع تقريباً · أضِفها ‹</button>` : `
         <div class="mtimes">${(() => { const nxi = nxOf(m); return m.prayers.map((p, i) => { const fj = fri && i === 1 && m.jumuah, ap = fj ? m.jumApprox : p.approx;
-          return `<span class="${ap ? "apx" : ""}${i === nxi ? " nx" : ""}"><small>${PN[i]}</small>${ap ? "~" : ""}${t12(fj ? m.jumuah : p.iqama)}</span>`; }).join(""); })()}</div>`}
+          return `<span class="${ap ? "apx" : ""}${i === nxi ? " nx" : ""}"><small>${PN[i]}</small>${ap ? "~" : ""}${t12(fj ? m.jumuah : p.iqama)}</span>`; }).join(""); })()}</div>
+        ${updLine(m)}`}
       </div>`;
   let html = "";
   if (q) {
@@ -2370,6 +2385,7 @@ async function scheduleAll() {
     }
     // الصوت يعمل حتى دون إذن الإشعارات، لكن الإشعار المكتوب يحتاجه
     const granted = await askPermission();
+    $("notifBtn").hidden = granted; syncPerm();
     await ensureFajrAdhan();
     // في السفر: تنبيهات أقرب مسجد مسجّل لكن «متوقفة» (off)، فلا ترنّ حتى يرى الفحص قبل الصلاة أنك رجعت قرب مساجدك
     const alarms = currentWhy === "travel" ? travelPausedAlarms() : buildAlarms(), plan = buildAutoPlan(alarms);
@@ -2429,7 +2445,11 @@ $("notifyOn").checked = settings.on;
 $("notifyOpts").hidden = !settings.on;
 $("notifyOn").onchange = e => { settings.on = e.target.checked; store.set("settings", settings); $("notifyOpts").hidden = !settings.on; scheduleAll(); };
 // بطاقة الأذونات تظهر فقط إن نقص إذن؛ والتشخيص يظهر فقط إن كان فيه ما يُعرض
-function syncPerm() { $("permCard").hidden = ["bgLocBtn2", "dndBtn", "exactBtn"].every(id => $(id).hidden); }
+function syncPerm() {
+  $("permCard").hidden = ["bgLocBtn2", "dndBtn", "exactBtn", "notifBtn"].every(id => $(id).hidden);
+  // لافتة الموقع في الرئيسية تكفي إن كان هو الناقص الوحيد
+  $("permHome").hidden = ["dndBtn", "exactBtn", "notifBtn"].every(id => $(id).hidden) && ($("bgLocBtn2").hidden || !$("bgLocBtn").hidden);
+}
 function syncDiag() { $("diagBox").hidden = $("bgStat").hidden && $("silentStat").hidden; }
 $("adhkarRemind").checked = settings.adhkarRemind;
 $("adhkarRemind").onchange = e => { settings.adhkarRemind = e.target.checked; store.set("settings", settings); scheduleAdhkarReminders(); };
@@ -2613,6 +2633,12 @@ async function refreshBgLoc() {
   syncPerm();
 }
 $("bgLocBtn").onclick = $("bgLocBtn2").onclick = async () => { try { await Alarm.requestBgLocation(); } catch {} };
+$("notifBtn").onclick = async () => {
+  // إن رفضه المستخدم سابقاً لا يظهر الطلب مرة أخرى: نرشده إلى إعدادات الجوال
+  if (!(await askPermission())) alert("فعّل الإشعارات من إعدادات الجوال ← التطبيقات ← أوقات الإقامة ← الإشعارات");
+  scheduleAll();
+};
+$("permHome").onclick = () => showTab("settings");
 $("exactBtn").onclick = async () => {
   try { await Notif.changeExactNotificationSetting(); } catch {}
   scheduleAll();
@@ -2801,7 +2827,7 @@ async function renderAdhkarTiles() {
   $("prog_tasbih").textContent = tc ? `العدد ${tc}` : "عدّ حر";
   const kp = Math.round((store.get("kahfPos", 0) || 0) * 100);
   $("prog_kahf").textContent = kp >= 97 ? "✓ قرأتها" : kp > 0 ? `قرأت ${kp}%` : "رواية ورش";
-  document.querySelectorAll("#pgAdhkar .adhkarBtn").forEach(b => b.classList.toggle("now", sug.includes(b.dataset.sec || (b.id === "kahfOpen" ? "kahf" : ""))));
+  document.querySelectorAll("#pgAdhkar .adhkarBtn").forEach(b => b.classList.toggle("now", sug.slice(0, 1).includes(b.dataset.sec || (b.id === "kahfOpen" ? "kahf" : ""))));
 }
 const SMART = { after: ["أذكار بعد الصلاة", "mosque"], morning: ["أذكار الصباح", "sun"], evening: ["أذكار المساء", "sunset"], sleep: ["أذكار النوم", "moon"], kahf: ["سورة الكهف · يوم الجمعة", "book"] };
 async function updateSmart() {
