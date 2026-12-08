@@ -2100,15 +2100,23 @@ function buildAutoPlan(alarms) {
     return { lat: m.lat, lng: m.lng, alarms: buildAlarms(c) };
   });
   if (variants.length < 2) return { variants: [], checks: [] };
-  const checks = alarms.map(a => {
-    let ring = 24 * 60, iq = 24 * 60;
+  // فحص واحد مبكر لا يكفي: من تحرّك بعده (من البيت إلى مسجد آخر) يرنّ تنبيهه على المسجد الأول.
+  // لذلك نعيد الفحص كل 15 دقيقة حتى قبيل آخر تنبيه بين المساجد، مع فحص أخير قبله بـ5 دقائق.
+  // كل فحص ثوانٍ قليلة لطلب الموقع، فأثره على البطارية صغير.
+  const checks = [];
+  for (const a of alarms) {
+    let ring = 24 * 60, iq = 24 * 60, last = 0;
     for (const v of variants) {
       const x = v.alarms.find(y => y.id === a.id);
-      if (x) { ring = Math.min(ring, x.hour * 60 + x.minute); iq = Math.min(iq, x.iq); }
+      if (x) { const r = x.hour * 60 + x.minute; ring = Math.min(ring, r); iq = Math.min(iq, x.iq); last = Math.max(last, r); }
     }
-    const t = Math.max(0, Math.min(iq - 20, ring - 5));
-    return { id: 1000 + a.id, slot: a.id, check: true, hour: Math.floor(t / 60), minute: t % 60, weekday: a.weekday };
-  });
+    const t0 = Math.max(0, Math.min(iq - 20, ring - 5)), end = Math.max(t0, last - 5);
+    const times = [];
+    for (let t = t0; t < end && times.length < 12; t += 15) times.push(t);
+    times.push(end);
+    times.forEach((t, k) => checks.push({ id: 1000 + 100 * k + a.id, slot: a.id, check: true,
+      hour: Math.floor(t / 60), minute: t % 60, weekday: a.weekday }));
+  }
   return { variants, checks };
 }
 
