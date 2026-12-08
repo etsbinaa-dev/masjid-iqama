@@ -136,7 +136,19 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("silentRestore", true);
         r.put("silentV2", true);
         r.put("bgLog", true);
+        r.put("widget", true);
         call.resolve(r);
+    }
+
+    /** بيانات الودجت: اسم المسجد وأوقات ثمانية أيام {name, days}. */
+    @PluginMethod
+    public void setWidget(PluginCall call) {
+        try {
+            PrayerWidget.setMain(getContext(), new JSONObject(call.getData().toString()));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(e.getMessage());
+        }
     }
 
     /** نتيجة آخر اختيار لأقرب مسجد في الخلفية (قبل الصلاة والتطبيق مغلق). */

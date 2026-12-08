@@ -163,6 +163,8 @@ final class LocationCheck {
             log(c, slot, "travel", here, bestD, src);
             return;
         }
+        // الودجت يعرض المسجد الذي اخترناه الآن (اسمه وأوقاته)
+        PrayerWidget.setBg(c, best.optJSONObject("w"));
         JSONArray alarms = best.optJSONArray("alarms");
         if (alarms != null) for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);

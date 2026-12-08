@@ -4,4 +4,6 @@
     <string name="title_activity_main">أوقات الإقامة</string>
     <string name="package_name">org.masjid.iqama</string>
     <string name="custom_url_scheme">org.masjid.iqama</string>
+    <string name="widget_label">أوقات الإقامة</string>
+    <string name="widget_desc">الصلاة القادمة ووقت إقامتها في مسجدك</string>
 </resources>

@@ -10,5 +10,6 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         IqamaAlarms.scheduleAll(context.getApplicationContext());
         SilentMode.restoreIfDue(context.getApplicationContext());
+        PrayerWidget.refresh(context.getApplicationContext());
     }
 }

@@ -37,6 +37,13 @@
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <!-- الأذان كاملاً: خدمة أمامية تشغّل الصوت الطويل وتتوقف بزر الإيقاف أو زر الصوت -->
         <service android:name=".AdhanService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <!-- الودجت على الشاشة الرئيسية للجوال: الصلاة القادمة ووقت إقامتها -->
+        <receiver android:name=".PrayerWidget" android:exported="true" android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_widget_info" />
+        </receiver>
         <!-- إعادة الجدولة بعد إعادة تشغيل الجوال أو تحديث التطبيق أو تغيير الوقت -->
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

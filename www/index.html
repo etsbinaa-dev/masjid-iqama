@@ -134,6 +134,26 @@
   /* سورة الكهف برواية ورش: خط مجمع الملك فهد */
   #kahfView { position:fixed; inset:0; background:var(--bg); z-index:10; display:flex; flex-direction:column; }
   #kahfView[hidden] { display:none; }
+  /* القبلة */
+  .band { position:relative; }
+  .qiblaBtn { position:absolute; top:12px; left:12px; width:40px; height:40px; border-radius:50%; border:1px solid var(--hair);
+              background:transparent; color:var(--accent); display:flex; align-items:center; justify-content:center; padding:0; z-index:2; }
+  .qiblaBtn .si { width:22px; height:22px; }
+  :root[data-theme="ottoman"] .qiblaBtn { top:34px; border-color:rgba(43,179,166,.35); }
+  #qiblaView { position:fixed; inset:0; background:var(--bg); z-index:10; display:flex; flex-direction:column; }
+  #qiblaView[hidden] { display:none; }
+  .qibla { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:16px; text-align:center; }
+  .qWrap { position:relative; width:min(78vw, 320px); aspect-ratio:1; }
+  .qMark { position:absolute; top:-14px; left:50%; transform:translateX(-50%); width:0; height:0;
+           border-left:11px solid transparent; border-right:11px solid transparent; border-top:16px solid var(--accent); z-index:2; }
+  .qDial { width:100%; height:100%; border-radius:50%; border:3px solid var(--hair); background:var(--card); transition:border-color .2s; }
+  .qDial svg { width:100%; height:100%; display:block; }
+  .qWrap.on .qDial { border-color:#2fbf71; box-shadow:0 0 0 6px rgba(47,191,113,.18); }
+  .qWrap.on .qMark { border-top-color:#2fbf71; }
+  .qInfo { font-size:1.25rem; font-weight:700; }
+  .qState { font-size:1.05rem; color:var(--muted); min-height:1.6em; }
+  .qWrap.on ~ .qState { color:#2fbf71; font-weight:700; }
+  .qHint { font-size:.8rem; color:var(--muted); max-width:320px; }
   #tasbihView { position:fixed; inset:0; background:var(--bg); overflow:hidden; z-index:10; display:flex; flex-direction:column;
                 padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px); }
   #tasbihView[hidden] { display:none; }
@@ -442,6 +462,7 @@
 <body>
 <div class="wrap page" id="pgHome">
   <div class="band">
+    <button class="qiblaBtn" id="qiblaBtn" aria-label="اتجاه القبلة"><svg class="si" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 5l2.5 7h-5z" fill="currentColor"/><path d="M12 19l-2.5-7h5z"/></svg></button>
     <div class="date" id="date"></div>
     <button class="mosqueSwitch" id="mosquesBtn" aria-label="تغيير المسجد"><h1 id="name"></h1><svg class="si" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     <button class="where whereLink" id="whereLink"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> <span id="whereText"></span><span class="wGo" id="whereMore"> · الطريق ‹</span></button>
@@ -645,6 +666,23 @@
       <div class="hint">اضغط في أي مكان من البطاقة للعدّ</div>
     </div>
     <div class="tsbChips" id="tsbChips"></div>
+  </div>
+</div>
+
+<div id="qiblaView" hidden>
+  <div class="adhkarHead">
+    <button class="backBtn" id="qiblaBack"><svg class="si" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>رجوع</button>
+    <h2>اتجاه القبلة</h2>
+    <span style="width:90px"></span>
+  </div>
+  <div class="qibla">
+    <div class="qWrap" id="qWrap">
+      <div class="qMark"></div>
+      <div class="qDial"><svg id="qSvg" viewBox="-100 -100 200 200"></svg></div>
+    </div>
+    <div class="qState" id="qState"></div>
+    <div class="qInfo" id="qInfo"></div>
+    <div class="qHint" id="qHint">ضع الجوال مسطّحاً وأدِره حتى تصير الكعبة 🕋 تحت العلامة في الأعلى.<br>إن بدا الاتجاه غير صحيح: حرّك الجوال في الهواء على شكل 8، وابتعد عن المعادن والمغناطيس.</div>
   </div>
 </div>
 
@@ -1122,6 +1160,7 @@ function applyMosque(reschedule = true) {
     currentWhy === "fixed" ? "اخترته يدوياً" : "اضغط على اسم المسجد لاختيار مسجدك";
   renderNearest();
   renderMissed();
+  syncWidget();
   // نعيد الضبط أيضاً إن تغيّر الوضع (يدوي/تلقائي) أو أوقات/مواقع المساجد، لأن الفحص قبل الصلاة يعتمد عليها
   const sig = JSON.stringify([cfg, currentWhy === "fixed", pins(),
     allMosques().filter(hasPos).map(m => [m.name, m.lat, m.lng, m.prayers, m.jumuah])]);
@@ -1179,6 +1218,28 @@ function findMissed(now = new Date()) {
     if (!best || d < best.d) best = { m, d, left, iqama: p.iqama, prayer: today[i].name };
   }
   return best;
+}
+// ---------- الودجت على شاشة الجوال ----------
+// نرسل اسم المسجد وأوقات ثمانية أيام (المغرب يتغيّر يومياً، والجمعة مكان الظهر يوم الجمعة)
+const ymdKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function widgetData(c, name) {
+  const days = {}, now = new Date();
+  for (let k = 0; k < 8; k++) {
+    const d = new Date(now); d.setDate(now.getDate() + k);
+    const l = c.prayers.map((p, i) => [PRAYER_LABELS[i], i === 3 ? maghribOn(c, d) : p.iqama, p.approx ? 1 : 0]);
+    if (d.getDay() === 5 && validTime(c.jumuah)) l[1] = ["الجمعة", c.jumuah, c.jumApprox ? 1 : 0];
+    days[ymdKey(d)] = l.filter(x => validTime(x[1]));
+  }
+  return { name, days };
+}
+let widgetOk = false, widgetSent = "";
+function syncWidget() {
+  if (!widgetOk || !cfg || !Alarm) return;
+  try {
+    const w = widgetData(cfg, cfg.mosqueName), s = JSON.stringify(w);
+    if (s === widgetSent) return;
+    widgetSent = s; Alarm.setWidget(w).catch(() => { widgetSent = ""; });
+  } catch {}
 }
 function renderMissed() {
   missTarget = findMissed();
@@ -2097,7 +2158,7 @@ function buildAutoPlan(alarms) {
   const variants = pool.slice(0, 80).map(m => {
     const b = currentWhy === "fixed" ? current : m;
     const c = applyPins({ mosqueName: b.name, prayers: b.prayers, jumuah: b.jumuah, jumApprox: b.jumApprox, lat: b.lat, lng: b.lng }, m, all);
-    return { lat: m.lat, lng: m.lng, alarms: buildAlarms(c) };
+    return { lat: m.lat, lng: m.lng, alarms: buildAlarms(c), ...(widgetOk ? { w: widgetData(c, mosqueLabel(b)) } : {}) };
   });
   if (variants.length < 2) return { variants: [], checks: [] };
   // فحص واحد مبكر لا يكفي: من تحرّك بعده (من البيت إلى مسجد آخر) يرنّ تنبيهه على المسجد الأول.
@@ -2328,9 +2389,12 @@ if (Alarm) Alarm.features().then(f => {
   silentSupported = !!(f && f.silent && f.silentV2);
   silentLogOk = !!(f && f.silentLog);
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
+  widgetOk = !!(f && f.widget); syncWidget();
   if (f && f.silentRestore) Alarm.silentRestoreIfDue().catch(() => {});
   $("silentBox").hidden = !silentSupported;
-  if (silentSupported) { refreshSilentUi(); refreshSilentNow(); if (settings.silentOn) scheduleAll(); }
+  if (silentSupported) { refreshSilentUi(); refreshSilentNow(); }
+  // الصامت يحتاج فحوصه في الجدول، والودجت يحتاج أوقات المساجد مع كل موضع: نعيد الضبط مرة
+  if ((silentSupported && settings.silentOn) || widgetOk) scheduleAll();
 }).catch(() => {});
 $("silentOn").checked = settings.silentOn;
 $("silentMin").value = String(settings.silentMin);
@@ -2617,8 +2681,8 @@ document.querySelectorAll(".adhkarBtn[data-sec]").forEach(b => { b.onclick = () 
 $("adhkarBack").onclick = () => history.back();
 // زر الرجوع في الجوال يغلق صفحة الأذكار بدل إغلاق التطبيق
 window.addEventListener("popstate", () => {
-  const overlay = !$("adhkarView").hidden || !$("sheet").hidden || !$("kahfView").hidden || !$("tasbihView").hidden;
-  closeAdhkar(); closeSheet(); closeKahf(); closeTasbih();
+  const overlay = !$("adhkarView").hidden || !$("sheet").hidden || !$("kahfView").hidden || !$("tasbihView").hidden || !$("qiblaView").hidden;
+  closeAdhkar(); closeSheet(); closeKahf(); closeTasbih(); closeQibla();
   if (!overlay && tab !== "home") showTab("home", false);
   else if (tab === "adhkar") renderAdhkarTiles();
   else if (tab === "home") updateSmart();
@@ -2714,6 +2778,80 @@ function renderKahf() {
 // الموضع نسبةً من طول السورة، حتى يبقى صحيحاً بعد تغيير حجم الخط
 function kahfPos() { const el = $("kahfText"); return el.scrollHeight > el.clientHeight ? el.scrollTop / (el.scrollHeight - el.clientHeight) : 0; }
 function kahfSetPos(r) { const el = $("kahfText"); el.scrollTop = r * (el.scrollHeight - el.clientHeight); }
+// ---------- القبلة ----------
+// البوصلة من حسّاس الجوال (deviceorientationabsolute). القرص يدور ليبقى «ش» نحو الشمال الحقيقي،
+// والكعبة مرسومة عليه باتجاه مكة؛ يدير الشخص الجوال حتى تصير الكعبة تحت العلامة في الأعلى.
+const KAABA = { lat: 21.4225, lng: 39.8262 };
+function qiblaBearing(p) {
+  const r = x => x * Math.PI / 180, a = r(p.lat), b = r(KAABA.lat), dl = r(KAABA.lng - p.lng);
+  const y = Math.sin(dl) * Math.cos(b), x = Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dl);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+const DIR8 = ["الشمال", "الشمال الشرقي", "الشرق", "الجنوب الشرقي", "الجنوب", "الجنوب الغربي", "الغرب", "الشمال الغربي"];
+let qBear = 0, qHead = null, qGot = false, qOn = false, qTimer = null;
+function qiblaDial() {
+  const pt = (deg, rad) => { const t = (deg - 90) * Math.PI / 180; return [Math.cos(t) * rad, Math.sin(t) * rad]; };
+  let h = "";
+  for (let d = 0; d < 360; d += 15) {
+    const [x1, y1] = pt(d, d % 90 ? 88 : 82), [x2, y2] = pt(d, 94);
+    h += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="currentColor" stroke-width="${d % 90 ? 1 : 2}" opacity=".5"/>`;
+  }
+  [["ش", 0], ["ق", 90], ["ج", 180], ["غ", 270]].forEach(([t, d]) => {
+    const [x, y] = pt(d, 68);
+    h += `<text class="qUp" data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}" x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" text-anchor="middle" font-size="17" font-weight="700" fill="${d ? "currentColor" : "#e05252"}">${t}</text>`;
+  });
+  const [kx, ky] = pt(qBear, 44);
+  h += `<line x1="0" y1="0" x2="${kx.toFixed(1)}" y2="${ky.toFixed(1)}" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>`;
+  h += `<circle r="5" fill="var(--accent)"/>`;
+  h += `<text class="qUp" data-x="${kx.toFixed(1)}" data-y="${ky.toFixed(1)}" x="${kx.toFixed(1)}" y="${(ky + 9).toFixed(1)}" text-anchor="middle" font-size="26">🕋</text>`;
+  $("qSvg").innerHTML = `<g id="qRot" style="color:var(--muted)">${h}</g>`;
+}
+function qiblaOrient(e) {
+  let head = null;
+  if (typeof e.webkitCompassHeading === "number") head = e.webkitCompassHeading;
+  else if (e.alpha !== null && (e.absolute || e.type === "deviceorientationabsolute")) head = 360 - e.alpha;
+  if (head === null) return;
+  const so = (screen.orientation && screen.orientation.angle) || 0;
+  head = (head + so + 360) % 360;
+  // تنعيم بسيط حتى لا يرتجف القرص
+  if (qHead === null) qHead = head;
+  else { const d = ((head - qHead + 540) % 360) - 180; qHead = (qHead + d * 0.25 + 360) % 360; }
+  qGot = true;
+  const g = $("qRot");
+  if (g) {
+    g.setAttribute("transform", `rotate(${(-qHead).toFixed(1)})`);
+    // الحروف والكعبة تبقى قائمة للقراءة بينما يدور القرص
+    g.querySelectorAll(".qUp").forEach(t => t.setAttribute("transform", `rotate(${qHead.toFixed(1)} ${t.dataset.x} ${t.dataset.y})`));
+  }
+  const diff = Math.abs(((qBear - qHead + 540) % 360) - 180);
+  const on = diff <= 5;
+  if (on !== qOn) {
+    qOn = on; $("qWrap").classList.toggle("on", on);
+    if (on) try { navigator.vibrate && navigator.vibrate(60); } catch {}
+  }
+  $("qState").textContent = on ? "✓ أنت متجه إلى القبلة" : `أدِر الجوال ${((qBear - qHead + 360) % 360) < 180 ? "نحو اليمين" : "نحو اليسار"}`;
+}
+const qEvt = "ondeviceorientationabsolute" in window ? "deviceorientationabsolute" : "deviceorientation";
+function openQibla() {
+  const p = here || (typeof cfg.lat === "number" ? { lat: cfg.lat, lng: cfg.lng } : { lat: 18.0858, lng: -15.9785 });
+  qBear = qiblaBearing(p); qHead = null; qGot = false; qOn = false;
+  qiblaDial(); $("qWrap").classList.remove("on");
+  $("qInfo").textContent = `القبلة ${Math.round(qBear)}° من الشمال · نحو ${DIR8[Math.round(qBear / 45) % 8]}`;
+  $("qState").textContent = "جارٍ تشغيل البوصلة…";
+  $("qiblaView").hidden = false;
+  window.addEventListener(qEvt, qiblaOrient);
+  clearTimeout(qTimer);
+  qTimer = setTimeout(() => { if (!qGot) $("qState").textContent = "البوصلة غير متاحة في هذا الجوال: اتجه نحو الدرجة المكتوبة أدناه"; }, 3000);
+  history.pushState({ qibla: true }, "");
+}
+function closeQibla() {
+  if ($("qiblaView").hidden) return;
+  window.removeEventListener(qEvt, qiblaOrient); clearTimeout(qTimer);
+  $("qiblaView").hidden = true;
+}
+$("qiblaBtn").onclick = openQibla;
+$("qiblaBack").onclick = () => history.back();
+
 async function openKahf() {
   if (!kahf) { try { kahf = await (await fetch("kahf.json")).json(); } catch { return; } }
   closeAdhkar();
