@@ -896,7 +896,7 @@ function render() {
     if (i === nextIdx) {
       const [hm, ampm] = fmt12(p.iqama).split(" ");
       return `<div class="pit next"><div class="nxl"><span class="n">${pic(p)}${p.name}${az(p)}</span>
-        <span class="lab">${ap ? "الإقامة التقريبية القادمة" : "الإقامة القادمة"}${nx.index === -1 ? " (غداً)" : ""}</span>
+        <span class="lab">${ap ? "الإقامة التقريبية القادمة" : "الإقامة القادمة"}</span>
         <span class="dur">${arDuration(mins)}</span></div>
         <div class="ring" style="--p:${pct}"><b>${ap}${hm}</b><small>${ampm === "ص" ? "صباحاً" : "مساءً"}</small></div></div>`;
     }
