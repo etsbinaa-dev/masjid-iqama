@@ -50,15 +50,21 @@ final class LocationCheck {
     /** slot = رقم تنبيه الصلاة (1 الفجر، 3 العصر، ...). */
     @SuppressLint("MissingPermission")
     static void run(Context c, int slot, BroadcastReceiver.PendingResult pr) {
+        run(c, slot, pr::finish);
+    }
+
+    /** نفس الفحص، وdone يُستدعى في النهاية دائماً (من الخدمة الأمامية). */
+    @SuppressLint("MissingPermission")
+    static void run(Context c, int slot, Runnable pr) {
         if (!allowed(c)) {
             log(c, slot, "noperm", null, -1, null);
-            pr.finish();
+            pr.run();
             return;
         }
         LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null) {
             log(c, slot, "noloc", null, -1, null);
-            pr.finish();
+            pr.run();
             return;
         }
         final boolean[] done = { false };
@@ -81,7 +87,7 @@ final class LocationCheck {
                 } catch (Exception e) {
                     log(c, slot, "error", null, -1, null);
                 } finally {
-                    pr.finish();
+                    pr.run();
                 }
             }
         }
@@ -96,11 +102,15 @@ final class LocationCheck {
         java.util.List<String> providers = new java.util.ArrayList<>();
         if (net) providers.add(LocationManager.NETWORK_PROVIDER);
         if (gps) providers.add(LocationManager.GPS_PROVIDER);
+        // المزوّد «المدمج» في أندرويد 12+: يجمع GPS والواي فاي والأبراج (أدق داخل المباني)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try {
+            if (lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) providers.add(LocationManager.FUSED_PROVIDER);
+        } catch (Exception ignored) {}
         pending[0] = providers.size();
         for (String p : providers) {
             CancellationSignal cs = new CancellationSignal();
             signals.add(cs);
-            final String src = LocationManager.GPS_PROVIDER.equals(p) ? "gps" : "net";
+            final String src = LocationManager.GPS_PROVIDER.equals(p) ? "gps" : LocationManager.NETWORK_PROVIDER.equals(p) ? "net" : "fused";
             try {
                 lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
                     boolean good, last;

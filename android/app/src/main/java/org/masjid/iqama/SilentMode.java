@@ -34,10 +34,10 @@ final class SilentMode {
     interface Done { void with(JSONObject result); }
 
     private static final String PREFS = "iqama_silent";
-    // داخل المسجد = في حدود 50 م من موقعه، وبموقع دقته 50 م أو أفضل.
+    // داخل المسجد = في حدود 50 م من موقعه، وبموقع دقته 100 م أو أفضل.
     // (كان 100 م + هامش حتى 150 م: فصمت الجوال في بيت على بعد 80 م من المسجد)
     private static final float NEAR_M = 50f;
-    private static final float MAX_ACC_M = 50f;
+    private static final float MAX_ACC_M = 100f;
     // نطلب الشبكة وGPS معاً ونأخذ الأدق؛ نتوقف فوراً إن جاء موقع دقيق جداً
     private static final long WAIT_MS = 15000;
     private static final float GOOD_ACC_M = 20f;
@@ -131,6 +131,9 @@ final class SilentMode {
         java.util.List<String> providers = new java.util.ArrayList<>();
         if (net) providers.add(LocationManager.NETWORK_PROVIDER);
         if (gps) providers.add(LocationManager.GPS_PROVIDER);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try {
+            if (lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) providers.add(LocationManager.FUSED_PROVIDER);
+        } catch (Exception ignored) {}
         pending[0] = providers.size();
         for (String p : providers) {
             CancellationSignal cs = new CancellationSignal();

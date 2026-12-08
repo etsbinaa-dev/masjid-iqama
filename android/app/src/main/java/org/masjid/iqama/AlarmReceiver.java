@@ -85,12 +85,16 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
         // الإرجاع الاحتياطي: restoreIfDue أعلاه قام بالعمل
         if (a.optBoolean("silentBackup", false)) return;
+        // الفحصان يعملان داخل خدمة أمامية قصيرة ليحصلا على GPS والواي فاي كاملين؛
+        // إن رفض أندرويد بدءها نفحص هنا بالطريقة القديمة
         if (a.optBoolean("silent", false)) {
+            if (LocationService.start(c, "silent", a)) return;
             PendingResult pr = goAsync();
             SilentMode.check(c, a, true, r -> pr.finish());
             return;
         }
         if (a.optBoolean("check", false)) {
+            if (LocationService.start(c, "check", a)) return;
             LocationCheck.run(c, a.optInt("slot"), goAsync());
             return;
         }
