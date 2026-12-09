@@ -319,6 +319,56 @@
   .pit.next .n .az.sr::before { content:none; }
   .ring { width:96px; height:96px; }
   .ring b { font-size:1.5rem; }
+  /* ===== سماء اليوم: الرئيسية خلفيتها لون السماء الآن، بلا زخرفة ولا بطاقات ===== */
+  html.sky { --s1:#0b1626; --s2:#13253c; --s3:#1d3550; --ink:#ffffff; --ink2:rgba(255,255,255,.72); --glass:rgba(255,255,255,.10); --glassLine:rgba(255,255,255,.16); --sun:#ffe39a; }
+  html.sky[data-sky="dawn"] { --s1:#1d2a4a; --s2:#5a4f7c; --s3:#d99a8b; }
+  html.sky[data-sky="morning"] { --s1:#6fa6d3; --s2:#b4d2e8; --s3:#f3e3c6; --ink:#16283a; --ink2:rgba(22,40,58,.68); --glass:rgba(255,255,255,.42); --glassLine:rgba(22,40,58,.12); --sun:#ffd25e; }
+  html.sky[data-sky="noon"] { --s1:#3f88c5; --s2:#86bde4; --s3:#dcedf8; --ink:#13283b; --ink2:rgba(19,40,59,.66); --glass:rgba(255,255,255,.45); --glassLine:rgba(19,40,59,.12); --sun:#ffd25e; }
+  html.sky[data-sky="afternoon"] { --s1:#5f93bf; --s2:#a8c4d8; --s3:#efd5a6; --ink:#1b2a36; --ink2:rgba(27,42,54,.68); --glass:rgba(255,255,255,.42); --glassLine:rgba(27,42,54,.12); --sun:#ffc94d; }
+  html.sky[data-sky="sunset"] { --s1:#34467a; --s2:#b8657a; --s3:#f0a565; --sun:#ffd27a; }
+  html.sky[data-sky="dusk"] { --s1:#121c38; --s2:#283261; --s3:#55467a; }
+  html.sky.homeTab body { background:linear-gradient(180deg,var(--s1) 0%,var(--s2) 50%,var(--s3) 100%) fixed; color:var(--ink); transition:background 1s; }
+  html.sky .band::before { display:none !important; }
+  html.sky.homeTab #pgHome .band { background:none; color:var(--ink); padding:16px 18px 0; border-radius:0; }
+  html.sky.homeTab #pgHome .band h1 { color:var(--ink); text-shadow:none; }
+  html.sky.homeTab #pgHome .band .date, html.sky.homeTab #pgHome .band .where { color:var(--ink2); opacity:1; }
+  html.sky.homeTab #pgHome .whereLink .wGo { color:var(--ink); text-decoration:underline; text-underline-offset:4px; }
+  html.sky.homeTab #pgHome .band .mosqueSwitch .si { color:var(--ink); }
+  html.sky.homeTab .qiblaBtn { color:var(--ink); border-color:var(--glassLine); background:var(--glass); }
+  html.sky #pgHome > #list { display:flex; flex-direction:column; justify-content:space-around; gap:8px; }
+  html.sky .skyHero { text-align:center; color:var(--ink); }
+  html.sky .skyHero .l { font-size:1rem; color:var(--ink2); }
+  html.sky .skyHero .t { font-family:Roboto,"Segoe UI",system-ui,sans-serif; font-weight:300; font-size:4.6rem; line-height:1; letter-spacing:-2px; margin:2px 0; }
+  html.sky .skyHero .t small { font-family:"Noto Kufi Arabic",sans-serif; font-size:1.5rem; font-weight:400; letter-spacing:0; margin-left:6px; }
+  html.sky .skyHero .c { font-size:1.05rem; font-weight:700; }
+  html.sky .skyLine { position:relative; height:40px; margin:0 18px; }
+  html.sky .skyLine .ln, html.sky .skyLine .pr { position:absolute; top:11px; height:2px; border-radius:2px; }
+  html.sky .skyLine .ln { left:0; right:0; background:var(--glassLine); }
+  html.sky .skyLine .pr { right:0; background:var(--ink); opacity:.8; }
+  html.sky .skyLine .d { position:absolute; top:6px; width:12px; height:12px; margin-right:-6px; border-radius:50%; border:2px solid var(--ink); background:transparent; font-style:normal; }
+  html.sky .skyLine .d.done { background:var(--ink); }
+  html.sky .skyLine .d.nx { border-color:var(--sun); box-shadow:0 0 0 3px rgba(255,255,255,.25); }
+  html.sky .skyLine .d small { position:absolute; top:16px; right:50%; transform:translateX(50%); font-size:.7rem; white-space:nowrap; color:var(--ink2); }
+  html.sky .skyLine b { position:absolute; top:0; width:24px; height:24px; margin-right:-12px; border-radius:50%; }
+  html.sky .skyLine b.sun { background:var(--sun); box-shadow:0 0 16px 6px rgba(255,214,110,.55); }
+  html.sky .skyLine b.moon { background:transparent; box-shadow:inset -7px -2px 0 0 #f3ead2; }
+  html.sky .skyList { background:var(--glass); border:1px solid var(--glassLine); border-radius:22px; padding:2px 18px; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  html.sky .skyList .sr { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--glassLine); color:var(--ink); }
+  html.sky .skyList .sr:last-child { border-bottom:none; }
+  html.sky .skyList .n { font-size:1.12rem; display:flex; flex-direction:column; }
+  html.sky .skyList .n small { font-size:.72rem; color:var(--ink2); }
+  html.sky .skyList .v { font-family:Roboto,"Segoe UI",system-ui,sans-serif; font-size:1.4rem; font-variant-numeric:tabular-nums; }
+  html.sky .skyList .sr.on .n, html.sky .skyList .sr.on .v { font-weight:700; }
+  html.sky .skyList .sr.past { opacity:.55; }
+  html.sky.homeTab #pgHome > .subline, html.sky.homeTab #pgHome .approxHint { color:var(--ink2); }
+  html.sky.homeTab #pgHome .smart, html.sky.homeTab #pgHome .nearBtn { background:var(--glass); border:1px solid var(--glassLine); color:var(--ink); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); padding:10px 14px; }
+  html.sky.homeTab #pgHome .smart b, html.sky.homeTab #pgHome .smart small, html.sky.homeTab #pgHome .missCard .go, html.sky.homeTab #pgHome .smart .si { color:var(--ink); }
+  html.sky.homeTab #pgHome .smart small { color:var(--ink2); }
+  html.sky.homeTab #pgHome .smart #smartIc { background:var(--glass); color:var(--ink); }
+  html.sky.homeTab .bnav { background:var(--glass); border-top:1px solid var(--glassLine); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+  html.sky.homeTab .bnav button { color:var(--ink2); }
+  html.sky.homeTab .bnav button.on { color:var(--ink); }
+  html.sky.homeTab .bnav button.on .si, html.sky.homeTab .bnav button.on span { color:var(--ink); }
   /* أضيق أكثر: حتى مع خط الجوال الكبير تظهر الرئيسية كلها بلا نزول */
   #pgHome { gap:9px; }
   #pgHome .band { padding-bottom:10px; }
@@ -659,6 +709,7 @@
     </label>
     <label for="themeSel">الألوان
       <select id="themeSel">
+        <option value="sky">سماء اليوم (يتغيّر مع الوقت)</option>
         <option value="ottoman">عثماني (أزرق وذهبي)</option>
         <option value="light">فاتح</option>
       </select>
@@ -841,12 +892,16 @@ if (!store.get("uiV2", false)) { settings.theme = "light"; store.set("settings",
 // المظهر العثماني (اختيار صاحب التطبيق) يصبح الافتراضي مرة واحدة، ويبقى الفاتح والداكن في الإعدادات
 if (!store.get("uiV3", false)) { settings.theme = "ottoman"; store.set("settings", settings); store.set("uiV3", true); }
 // «داكن» و«حسب الجوال» أزيلا: يصيران عثمانياً
-if (settings.theme !== "light" && settings.theme !== "ottoman") { settings.theme = "ottoman"; store.set("settings", settings); }
+// «سماء اليوم» هو المظهر الافتراضي الجديد (مرة واحدة لكل المستخدمين)
+if (!store.get("uiV4", false)) { settings.theme = "sky"; store.set("settings", settings); store.set("uiV4", true); }
+if (!["light", "ottoman", "sky"].includes(settings.theme)) { settings.theme = "sky"; store.set("settings", settings); }
 function applyLook() {
   document.documentElement.style.fontSize = settings.fontPx + "px";
   const sysLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
   const light = settings.theme === "light" || (settings.theme === "auto" && sysLight);
-  document.documentElement.dataset.theme = settings.theme === "ottoman" ? "ottoman" : light ? "light" : "dark";
+  // سماء اليوم: ألوان العثماني لباقي الصفحات (بلا زخرفة)، والرئيسية خلفيتها لون السماء الآن
+  document.documentElement.dataset.theme = settings.theme === "ottoman" || settings.theme === "sky" ? "ottoman" : light ? "light" : "dark";
+  document.documentElement.classList.toggle("sky", settings.theme === "sky");
 }
 applyLook();
 try { window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyLook); } catch {}
@@ -897,6 +952,47 @@ const PRAYER_ICON = {
   "العشاء": '<svg viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z"/><path d="M17 3.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/></svg>',
   "الجمعة": '<svg viewBox="0 0 24 24"><path d="M4 21h16M6 21v-7a6 6 0 0 1 12 0v7"/><path d="M12 8V5"/><path d="M13.5 3.4a1.6 1.6 0 1 1-1.5-1.1"/></svg>'
 };
+// ---------- سماء اليوم ----------
+// مرحلة السماء من مواقيت الشمس اليوم: ليل، فجر، صباح، ظهيرة، عصر، غروب، شفق
+function skyPhase(now) {
+  const t = typeof cfg.lat === "number" ? prayerTimesFor(now, cfg.lat, cfg.lng) : null;
+  const m = now.getHours() * 60 + now.getMinutes();
+  const f = t && t.fajr !== null ? t.fajr : 360, sr = t && t.sunrise !== null ? t.sunrise : 420, dh = t && t.dhuhr !== null ? t.dhuhr : 780;
+  const as = t && t.asr !== null ? t.asr : 960, mg = t && t.maghrib !== null ? t.maghrib : 1110, is = t && t.isha !== null ? t.isha : 1180;
+  if (m < f - 20 || m >= is + 40) return "night";
+  if (m < sr + 15) return "dawn";
+  if (m < dh - 60) return "morning";
+  if (m < as) return "noon";
+  if (m < mg - 40) return "afternoon";
+  if (m < mg + 20) return "sunset";
+  return "dusk";
+}
+function renderSky(now, nx, mins, shown, nextIdx, adhanOf, sunrise, calc) {
+  document.documentElement.dataset.sky = skyPhase(now);
+  const p = shown[nextIdx], ap = cfg.travel || p.approx ? "~" : "";
+  const [hm, ampm] = fmt12(p.iqama).split(" ");
+  const az = adhanOf(p, nextIdx);
+  const toM = v => { const [h, mi] = v.split(":").map(Number); return h * 60 + mi; };
+  // خط اليوم: من إقامة الفجر إلى إقامة العشاء، والشمس (أو القمر ليلاً) في موضع الآن
+  const T = shown.map(x => toM(x.iqama)), t0 = T[0], t1 = Math.max(T[T.length - 1], t0 + 1);
+  const nowM = now.getHours() * 60 + now.getMinutes();
+  const night = nx.index === -1 || nx.index === 0;
+  const pos = night ? (nx.index === 0 ? 0 : 100) : Math.max(0, Math.min(100, (nowM - t0) / (t1 - t0) * 100));
+  const fr = i => (T[i] - t0) / (t1 - t0) * 100;
+  const dots = shown.map((x, i) => `<i class="d${nx.index !== -1 && i < nx.index ? " done" : ""}${i === nextIdx ? " nx" : ""}" style="right:${fr(i)}%"><small>${x.name}</small></i>`).join("");
+  const rows = shown.map((x, i) => {
+    const a = adhanOf(x, i), xap = cfg.travel || x.approx ? "~" : "";
+    const sub = [a ? `الأذان ${fmt12(a).replace(/ [صم]$/, "")}` : "", i === 0 && sunrise ? `الشروق ${fmt12(sunrise).replace(/ [صم]$/, "")}` : "",
+      x.from ? `في ${escapeHtml(shortName(x.from.name))}` : ""].filter(Boolean).join(" · ");
+    const cls = i === nextIdx ? "on" : nx.index !== -1 && i < nx.index ? "past" : "";
+    return `<div class="sr ${cls}"><span class="n">${x.name}${sub ? `<small>${sub}</small>` : ""}</span><span class="v">${xap}${fmt12(x.iqama).replace(/ [صم]$/, "")}</span></div>`;
+  }).join("");
+  $("list").innerHTML = `<div class="skyHero"><div class="l">${ap ? "الإقامة التقريبية لـ" : "إقامة "}${p.name}</div>
+      <div class="t" dir="ltr">${ap}${hm}<small>${ampm}</small></div>
+      <div class="c">${arDuration(mins)}${az ? ` · الأذان ${fmt12(az).replace(/ [صم]$/, "")}` : ""}</div></div>
+    <div class="skyLine"><div class="ln"></div><div class="pr" style="width:${night ? 0 : pos}%"></div>${dots}<b class="${night ? "moon" : "sun"}" style="right:${pos}%"></b></div>
+    <div class="skyList">${rows}</div>`;
+}
 function render() {
   const now = new Date();
   $("name").textContent = cfg.mosqueName;
@@ -929,7 +1025,9 @@ function render() {
   const calc = !cfg.travel && typeof cfg.lat === "number" ? prayerTimesFor(nx.index === -1 ? tmr : now, cfg.lat, cfg.lng) : null;
   const adhanOf = (p, i) => p.adhan || (calc && calc[PKEYS[i]] !== null ? hhmm(calc[PKEYS[i]]) : null);
   const sunrise = cfg.sunrise || (calc && calc.sunrise !== null ? hhmm(calc.sunrise) : null);
-  $("list").innerHTML = shown.map((p, i) => {
+  if (document.documentElement.classList.contains("sky")) {
+    renderSky(now, nx, mins, shown, nextIdx, adhanOf, sunrise, calc);
+  } else $("list").innerHTML = shown.map((p, i) => {
     const az = p => (adhanOf(p, i) ? `<small class="az">الأذان ${fmt12(adhanOf(p, i))}</small>` : "") +
       // الشروق داخل سطر الفجر بدل سطر منفصل
       (i === 0 && sunrise ? `<small class="az sr">الشروق ${fmt12(sunrise)}</small>` : "") +
@@ -2732,7 +2830,7 @@ $("fridayRemind").onchange = e => { settings.fridayRemind = e.target.checked; st
 $("fontSel").value = String(settings.fontPx);
 $("fontSel").onchange = e => { settings.fontPx = Number(e.target.value); store.set("settings", settings); applyLook(); };
 $("themeSel").value = settings.theme;
-$("themeSel").onchange = e => { settings.theme = e.target.value; store.set("settings", settings); applyLook(); };
+$("themeSel").onchange = e => { settings.theme = e.target.value; store.set("settings", settings); applyLook(); render(); };
 $("hijriAdj").value = String(settings.hijriAdj);
 $("hijriAdj").onchange = e => { settings.hijriAdj = Number(e.target.value); store.set("settings", settings); render(); };
 // الضغط على تذكير الأذكار يفتح القسم المناسب
@@ -3019,8 +3117,10 @@ setInterval(() => { if (tab === "home") { updateSmart(); renderMissed(); } refre
 
 // ---------- الشريط السفلي: الرئيسية، المساجد، الأذكار، الإعدادات ----------
 let tab = "home";
+document.documentElement.classList.add("homeTab");
 function showTab(t, push = true) {
   tab = t;
+  document.documentElement.classList.toggle("homeTab", t === "home");
   for (const [k, id] of [["home", "pgHome"], ["mosques", "pgMosques"], ["adhkar", "pgAdhkar"], ["settings", "pgSettings"]]) $(id).hidden = k !== t;
   if (t === "mosques") renderSheet();
   if (t === "adhkar") renderAdhkarTiles();
