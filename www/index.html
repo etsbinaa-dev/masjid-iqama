@@ -389,6 +389,12 @@
   #list .pit .n .az { font-size:.78rem; }
   #list > .pit.next .nxl .lab { font-size:.92rem; }
   #list > .pit.next .nxl .dur { font-size:1.05rem; }
+  /* الشاشات الضيقة أو الخط الكبير (مثل هونر): وقت الأذان ينزل سطراً كاملاً بدل أن ينكسر، والبطاقة تكبر مع محتواها فلا يخرج النص منها */
+  #list .pit .n { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:6px; min-width:0; }
+  #list .pit .n .az { white-space:nowrap; margin:0 !important; }
+  #list .pit .n .az::before { content:none !important; }
+  #list .pit .n .az.sr { flex-basis:100%; }
+  #list > .pit { min-height:min-content; }
   /* الشروق في سطر الفجر: سطر مستقل بلا نقطة */
   .pit:not(.next) .n .az.sr { display:block; margin:2px 0 0; }
   .pit:not(.next) .n .az.sr::before { content:none; }
