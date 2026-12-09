@@ -2483,10 +2483,11 @@ function buildAutoPlan(alarms) {
   return { variants, checks };
 }
 
-// الصامت في المسجد: لكل وقت إقامة ثلاثة فحوص للموقع (قبلها بدقيقة، وبعدها بدقيقتين و5 دقائق لمن يدخل متأخراً)،
+// الصامت في المسجد: لكل وقت إقامة خمسة فحوص للموقع (قبلها بدقيقة، وبعدها بدقيقتين و5 و8 و12 دقيقة لمن يدخل متأخراً:
+// دخل مسجد الولي 8:33-8:35 وإقامته 8:30، فلم يره آخر فحص 8:35)،
 // يحمل كلٌّ منها مواقع المساجد التي تقام فيها الصلاة في ذلك الوقت؛ إن كان الجوال داخل أحدها يصمت silentMin دقيقة
 // (والفحص التالي لا يغيّر شيئاً لأن الجوال صامت أصلاً). نأخذ أقرب 80 مسجداً لآخر موقع (تتجدد كلما فُتح التطبيق).
-const SILENT_OFFSETS = [-1, 2, 5];
+const SILENT_OFFSETS = [-1, 2, 5, 8, 12];
 function buildSilentPlan() {
   if (!settings.silentOn || !silentSupported) return [];
   const pool = allMosques().filter(hasPos);
@@ -2509,7 +2510,7 @@ function buildSilentPlan() {
     if (validTime(m.jumuah)) add(6, m.jumuah, m);
     for (let k = 0; k < 7; k++) { const day = new Date(now); day.setDate(now.getDate() + k); add(day.getDay() + 1, maghribOn(m, day), m); }
   }
-  return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: Math.max(3, settings.silentMin - g.off),
+  return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: Math.max(g.off >= 8 ? 8 : 3, settings.silentMin - g.off),
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
 let silentSupported = false, silentLogOk = false, silentV3 = false;
