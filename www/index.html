@@ -323,6 +323,26 @@
   .pit.next { padding:9px 16px 8px; }
   .pit.next .nxl { gap:0; }
   #pgHome > .subline { margin-block:-3px; }
+  /* الرئيسية تملأ الشاشة: الصلوات تتمدد في المساحة الفارغة (بحدّ أقصى)، وتنكمش حين تظهر بطاقة مؤقتة */
+  #pgHome { min-height:calc(100dvh - 76px - env(safe-area-inset-bottom,0px)); box-sizing:border-box; }
+  #pgHome > #list { flex:1 1 auto; }
+  #list > .pit { flex:1 0 auto; }
+  #list > .pit:not(.next) { max-height:76px; }
+  #list > .pit.next { max-height:190px; }
+  #list > .pit .t { white-space:nowrap; }
+  #list > .pit:not(.next) { font-size:1.18rem; }
+  #list > .pit:not(.next) .t { font-size:1.3rem; }
+  #list .pit .n .az { font-size:.78rem; }
+  #list > .pit.next .nxl .lab { font-size:.92rem; }
+  #list > .pit.next .nxl .dur { font-size:1.05rem; }
+  /* الشروق في سطر الفجر: سطر مستقل بلا نقطة */
+  .pit:not(.next) .n .az.sr { display:block; margin:2px 0 0; }
+  .pit:not(.next) .n .az.sr::before { content:none; }
+  /* بطاقة «فاتتك» مضغوطة */
+  .missCard { padding:8px 14px; gap:10px; }
+  .missCard .ic { font-size:1.2rem; }
+  .missCard b { font-size:1.05rem; }
+  .missCard small { font-size:.78rem; }
   .subline { display:flex; justify-content:space-between; align-items:center; font-size:.85rem; color:var(--muted); }
   .page[hidden] { display:none; }
   .pageTitle { font-family:"Amiri",serif; font-size:1.7rem; font-weight:700; margin:18px 0 4px; }
@@ -921,7 +941,7 @@ function render() {
   goTarget = (nx.prayer && nx.prayer.from) || current;
   $("whereMore").hidden = !goTarget || !!goTarget.travel;
   // أوقات تقريبية في مسجد مسجّل: دعوة لإكمالها
-  $("approxHint").hidden = cfg.travel || !hasApprox(current);
+  $("approxHint").hidden = cfg.travel || !hasApprox(current) || !!findMissed();
 }
 
 // ---------- المساجد ----------
@@ -1312,8 +1332,9 @@ function renderMissed() {
   $("missCard").hidden = !missTarget;
   if (!missTarget) return;
   const x = missTarget;
-  $("missTitle").textContent = `فاتتك جماعة ${x.prayer}؟`;
-  $("missSub").textContent = `${mosqueLabel(x.m)} يقيم ${fmt12(x.iqama)} · ${arDuration(x.left)} · ${fmtDist(x.d)}`;
+  $("missTitle").textContent = `فاتتك ${x.prayer}؟ ${mosqueLabel(x.m)} ${fmt12(x.iqama)}`;
+  $("missSub").textContent = `${arDuration(x.left)} · ${fmtDist(x.d)}`;
+  $("approxHint").hidden = true;   // البطاقة مؤقتة، فلا يجتمع معها سطر «توقيت تقريبي»
 }
 $("missCard").onclick = () => { if (missTarget) openDirections(missTarget.m); };
 // مشاركة أوقات مسجد على واتساب (نص جاهز مع الموقع ورابط التطبيق)
