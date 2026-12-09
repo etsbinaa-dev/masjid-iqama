@@ -567,6 +567,33 @@
   :root[data-theme="ottoman"] .mtimes span { background:#0d1d31; }
   :root[data-theme="ottoman"] .dhikr, :root[data-theme="ottoman"] .kahfCard { border:1px solid rgba(43,179,166,.18); }
   :root[data-theme="ottoman"] select, :root[data-theme="ottoman"] .form input { background:#0d1d31; color:var(--text); border:1px solid rgba(43,179,166,.3); }
+  /* ===== باب المسجد نافذة على السماء: الإقامة القادمة داخل قوس فيه سماء هذه اللحظة ===== */
+  #list > .archW { flex:1 0 auto; min-height:max(230px, 12.6rem); max-height:300px; }
+  .archW { position:relative; margin-top:4px; --a1:#0f2240; --a2:#183358; --a3:#24466f; --ai:#ffffff; --ai2:rgba(255,255,255,.75); }
+  .archW[data-sky="dawn"] { --a1:#22305a; --a2:#5f5585; --a3:#d99a8b; }
+  .archW[data-sky="morning"] { --a1:#6fa6d3; --a2:#b4d2e8; --a3:#f3e3c6; --ai:#16283a; --ai2:rgba(22,40,58,.72); }
+  .archW[data-sky="noon"] { --a1:#3f88c5; --a2:#86bde4; --a3:#dcedf8; --ai:#13283b; --ai2:rgba(19,40,59,.7); }
+  .archW[data-sky="afternoon"] { --a1:#5f93bf; --a2:#a8c4d8; --a3:#efd5a6; --ai:#1b2a36; --ai2:rgba(27,42,54,.72); }
+  .archW[data-sky="sunset"] { --a1:#34467a; --a2:#b8657a; --a3:#f0a565; }
+  .archW[data-sky="dusk"] { --a1:#16224a; --a2:#2c3870; --a3:#5a4a82; }
+  .archW .sk { position:absolute; inset:0; background:linear-gradient(180deg,var(--a1),var(--a2) 55%,var(--a3));
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' preserveAspectRatio='none'%3E%3Cpath d='M0,200 V70 C0,44 60,30 100,0 C140,30 200,44 200,70 V200 Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;
+            mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' preserveAspectRatio='none'%3E%3Cpath d='M0,200 V70 C0,44 60,30 100,0 C140,30 200,44 200,70 V200 Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat; }
+  .archW .st { position:absolute; width:2px; height:2px; border-radius:50%; background:#fff; opacity:.75; }
+  .archW svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+  .archW .fr, .archW .pg { fill:none; stroke-width:3px; vector-effect:non-scaling-stroke; }
+  .archW .fr { stroke:rgba(217,178,90,.38); }
+  .archW .pg { stroke:#ffe39a; stroke-linecap:round; }
+  .archW .orb { position:absolute; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%; }
+  .archW .orb.sun { background:#ffe39a; box-shadow:0 0 18px 7px rgba(255,214,110,.5); }
+  .archW .orb.moon { box-shadow:inset -6px -2px 0 0 #f3ead2; }
+  .archW .in { position:absolute; left:0; right:0; bottom:12px; text-align:center; color:var(--ai); line-height:1.2; }
+  .archW .in .l { font-size:.85rem; color:var(--ai2); }
+  .archW .in .n { font-family:"Amiri",serif; font-weight:700; font-size:1.8rem; line-height:1.15; }
+  .archW .in .t { font-family:Roboto,"Segoe UI",system-ui,sans-serif; font-weight:300; font-size:3.3rem; line-height:1; letter-spacing:-1px; direction:ltr; }
+  .archW .in .t small { font-family:"Noto Kufi Arabic",sans-serif; font-size:1.1rem; font-weight:400; letter-spacing:0; margin-left:6px; }
+  .archW .in .c { font-size:.95rem; font-weight:700; margin-top:5px; padding:0 12px; }
+  .archW .in .c span { font-weight:400; color:var(--ai2); }
 </style>
 </head>
 <body>
@@ -959,6 +986,19 @@ const PRAYER_ICON = {
   "العشاء": '<svg viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z"/><path d="M17 3.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/></svg>',
   "الجمعة": '<svg viewBox="0 0 24 24"><path d="M4 21h16M6 21v-7a6 6 0 0 1 12 0v7"/><path d="M12 8V5"/><path d="M13.5 3.4a1.6 1.6 0 1 1-1.5-1.1"/></svg>'
 };
+// ---------- باب المسجد ----------
+// شكل القوس (مدبّب كباب المسجد ومحرابه) في مربع 200×200 يتمدد مع البطاقة
+// الإطار يبدأ من أسفل اليمين (اتجاه القراءة) فيمتلئ صعوداً ثم نزولاً إلى اليسار
+const ARCH_LINE = "M197,200 V70 C197,46 139,32 100,3 C61,32 3,46 3,70 V200";
+// موضع الشمس (من الشروق إلى الغروب) أو القمر (من الغروب إلى الشروق) داخل الباب، كنسب مئوية
+function skyOrb(now) {
+  const t = typeof cfg.lat === "number" ? prayerTimesFor(now, cfg.lat, cfg.lng) : null;
+  const m = now.getHours() * 60 + now.getMinutes();
+  const sr = t && t.sunrise !== null ? t.sunrise : 420, mg = t && t.maghrib !== null ? t.maghrib : 1110;
+  const day = m >= sr && m < mg;
+  const f = day ? (m - sr) / Math.max(1, mg - sr) : ((m - mg + 1440) % 1440) / Math.max(1, (sr - mg + 1440) % 1440);
+  return { kind: day ? "sun" : "moon", x: Math.round(84 - 68 * f), y: Math.round(40 - 22 * Math.sin(Math.PI * f)) };
+}
 // ---------- سماء اليوم ----------
 // مرحلة السماء من مواقيت الشمس اليوم: ليل، فجر، صباح، ظهيرة، عصر، غروب، شفق
 function skyPhase(now) {
@@ -1042,10 +1082,14 @@ function render() {
     const ap = cfg.travel || p.approx ? "~" : "";   // في السفر، أو وقت غير معروف: الإقامة تقريبية
     if (i === nextIdx) {
       const [hm, ampm] = fmt12(p.iqama).split(" ");
-      return `<div class="pit next"><div class="nxl"><span class="n">${pic(p)}${p.name}${az(p)}</span>
-        <span class="lab">${ap ? "الإقامة التقريبية القادمة" : "الإقامة القادمة"}</span>
-        <span class="dur">${arDuration(mins)}</span></div>
-        <div class="ring" style="--p:${pct}"><b>${ap}${hm}</b><small>${ampm === "ص" ? "صباحاً" : "مساءً"}</small></div></div>`;
+      // «باب المسجد نافذة على السماء»: قوس فيه سماء هذه اللحظة، وإطاره الذهبي يمتلئ كلما اقتربت الإقامة
+      const adh = adhanOf(p, i), o = skyOrb(now), ph = skyPhase(now);
+      const stars = ph === "night" || ph === "dusk" ? [[38,30],[62,24],[55,44],[72,38],[28,42],[46,20],[80,30]].map(([x, y]) => `<i class="st" style="left:${x}%;top:${y}%"></i>`).join("") : "";
+      return `<div class="archW" data-sky="${ph}"><div class="sk">${stars}</div><i class="orb ${o.kind}" style="left:${o.x}%;top:${o.y}%"></i>
+        <svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true"><path class="fr" d="${ARCH_LINE}"/><path class="pg" d="${ARCH_LINE}" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
+        <div class="in"><div class="l">${ap ? "الإقامة التقريبية القادمة" : "الإقامة القادمة"}</div><div class="n">${p.name}</div>
+        <div class="t">${ap}${hm}<small>${ampm}</small></div>
+        <div class="c">${arDuration(mins)}${adh ? `<span> · الأذان ${fmt12(adh)}</span>` : ""}</div></div></div>`;
     }
     const cls = nx.index !== -1 && i < nx.index ? "past" : "";
     return `<div class="pit ${cls}"><span class="n">${pic(p)}${p.name}${az(p)}</span><span class="t">${ap}${fmt12(p.iqama)}</span></div>`;
