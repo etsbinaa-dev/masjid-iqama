@@ -44,9 +44,9 @@ final class MissCheck {
         locate(c, loc -> {
             try {
                 if (loc != null && !(loc.hasAccuracy() && loc.getAccuracy() > MAX_ACC)) decide(c, a, loc, firedAt);
-                else log(c, loc == null ? "noloc" : "weak");
+                else log(c, loc == null ? "noloc" : "weak", a.optString("prayer"), loc == null ? -1 : Math.round(loc.getAccuracy()), "");
             } catch (Exception e) {
-                log(c, "error");
+                log(c, "error", a.optString("prayer"), -1, "");
             } finally {
                 done.run();
             }
@@ -65,15 +65,16 @@ final class MissCheck {
             Location.distanceBetween(here.getLatitude(), here.getLongitude(), p.optDouble(0), p.optDouble(1), d);
             if (d[0] < nearD) { nearD = d[0]; near = i; }
         }
-        if (near < 0 || nearD <= IN_MOSQUE_M) { log(c, "inMosque"); return; }
-        if (nearD > MAX_KM * 1000) { log(c, "far"); return; }
+        String pr = a.optString("prayer");
+        if (near < 0 || nearD <= IN_MOSQUE_M) { log(c, "inMosque", pr, Math.round(nearD), ""); return; }
+        if (nearD > MAX_KM * 1000) { log(c, "far", pr, Math.round(nearD), ""); return; }
         // الصلاة التي فاتتك: صلاة أقرب مسجد إليك (إن لم تكن إقامته الآن فلا شيء)
         JSONArray cands = null;
         for (int i = 0; i < groups.length(); i++) {
             JSONObject gr = groups.optJSONObject(i);
             if (gr != null && gr.optInt("o", -2) == near) { cands = gr.optJSONArray("c"); break; }
         }
-        if (cands == null) { log(c, "notNow"); return; }
+        if (cands == null) { log(c, "notNow", pr, Math.round(nearD), ""); return; }
         long sched = scheduledAt(a, firedAt);
         int late = (int) Math.max(0, (firedAt - sched) / 60000);
         JSONArray best = null; float bestD = Float.MAX_VALUE; int bestLeft = 0;
@@ -85,9 +86,9 @@ final class MissCheck {
             if (d[0] > MAX_KM * 1000 || left < MIN_LEFT || walkMin(d[0]) > left) continue;
             if (d[0] < bestD) { bestD = d[0]; best = m; bestLeft = left; }
         }
-        if (best == null) { log(c, "none"); return; }
+        if (best == null) { log(c, "none", pr, Math.round(nearD), ""); return; }
         notify(c, a.optString("prayer"), best, bestD, bestLeft, sched + best.optInt(3) * 60_000L);
-        log(c, "sent");
+        log(c, "sent", pr, Math.round(bestD), best.optString(0));
     }
 
     /** وقت المشي بالدقائق: الطريق أطول من الخط المستقيم بنحو 30%، والسرعة 5 كم/س. */
@@ -213,9 +214,25 @@ final class MissCheck {
         return best;
     }
 
-    /** آخر نتيجة (للتشخيص): sent، none، inMosque، far، notNow، noloc، weak. */
-    private static void log(Context c, String outcome) {
-        SharedPreferences sp = c.getSharedPreferences("iqama_miss", Context.MODE_PRIVATE);
-        sp.edit().putString("last", outcome).putLong("at", System.currentTimeMillis()).apply();
+    /** آخر نتيجة (للتشخيص): sent، none، inMosque، far، notNow، noloc، weak، error؛ dist: بعد أقرب مسجد (أو المرسَل إليه، أو دقة الموقع). */
+    private static void log(Context c, String outcome, String prayer, int dist, String mosque) {
+        try {
+            JSONObject r = new JSONObject();
+            r.put("outcome", outcome);
+            r.put("at", System.currentTimeMillis());
+            r.put("prayer", prayer);
+            r.put("dist", dist);
+            r.put("mosque", mosque);
+            c.getSharedPreferences("iqama_miss", Context.MODE_PRIVATE).edit().putString("last", r.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    static JSONObject lastLog(Context c) {
+        try {
+            return new JSONObject(c.getSharedPreferences("iqama_miss", Context.MODE_PRIVATE).getString("last", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
     }
 }

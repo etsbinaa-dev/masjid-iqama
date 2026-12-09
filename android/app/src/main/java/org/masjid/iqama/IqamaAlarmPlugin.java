@@ -141,6 +141,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("silentV3", true);
         r.put("widget3", true);
         r.put("miss", true);
+        r.put("missLog", true);
         call.resolve(r);
     }
 
@@ -199,6 +200,16 @@ public class IqamaAlarmPlugin extends Plugin {
     public void silentLog(PluginCall call) {
         try {
             call.resolve(JSObject.fromJSONObject(SilentMode.lastLog(getContext())));
+        } catch (Exception e) {
+            call.resolve(new JSObject());
+        }
+    }
+
+    /** آخر فحص «فاتتك الجماعة؟» (للتشخيص). */
+    @PluginMethod
+    public void missLog(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(MissCheck.lastLog(getContext())));
         } catch (Exception e) {
             call.resolve(new JSObject());
         }

@@ -228,6 +228,10 @@
   .form input { font-size:1.05rem; padding:6px; border-radius:8px; border:none; background:var(--text); color:var(--bg); }
   .form input[type=text] { width:60%; }
   .tRow { display:flex; align-items:center; gap:10px; }
+  .qk { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-start; margin:-2px 0 4px; }
+  .qk button { border:1px solid var(--line, rgba(127,127,127,.3)); background:var(--card); color:var(--text); border-radius:999px; padding:5px 12px; font:inherit; font-size:.9rem; font-variant-numeric:tabular-nums; }
+  .qk button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .qk button.adj { color:var(--muted); padding:5px 10px; }
   .unk { display:flex; align-items:center; gap:4px; font-size:.8rem; color:var(--muted); cursor:pointer; white-space:nowrap; }
   .unk input { width:18px; height:18px; padding:0; accent-color:var(--accent); }
   .form input:disabled { opacity:.35; }
@@ -668,6 +672,7 @@
     <details class="diag" id="diagBox" hidden>
       <summary>تشخيص</summary>
       <div class="silentStat" id="bgStat" hidden></div>
+      <div class="silentStat" id="missStat" hidden></div>
       <div class="silentStat" id="silentStat" hidden></div>
       <button class="moreBtn" id="silentTest" hidden>اختبر الآن وأنت داخل المسجد ‹</button>
       <button class="moreBtn" id="silentSim" hidden>🧪 تجربة هنا: اعتبر مكاني مسجداً (دقيقة واحدة) ‹</button>
@@ -2030,6 +2035,27 @@ function renderEdit(id, newPos) {
   const std = commonTimes(allMosques().filter(x => hasPos(x) && x.prayers.some(p => !p.approx)));
   const stdText = [0, 1, 2, 4].map(i => std.prayers[i] ? `${PRAYER_LABELS[i]} ${fmt12(std.prayers[i])}` : "").filter(Boolean)
     .concat(std.afterSunset !== null ? [`المغرب بعد الغروب بـ${std.afterSunset} د`] : []).join(" · ");
+  // أزرار سريعة: أكثر 3 أوقات شيوعاً لكل صلاة في المساجد القريبة (5 كم)، مع −5 و+5 لتعديل الخانة
+  const refPos = newPos || (m && hasPos(m) ? m : here);
+  const known = allMosques().filter(x => hasPos(x) && (!m || x.id !== m.id));
+  const nearK = refPos ? known.filter(x => distKm(refPos, x) <= 5) : [];
+  const qPool = nearK.length >= 5 ? nearK : known;
+  const topVals = get => {
+    const cnt = new Map();
+    for (const x of qPool) { const v = get(x); if (v !== null && v !== undefined && v !== "") cnt.set(v, (cnt.get(v) || 0) + 1); }
+    return [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]).sort((a, b) => (a > b) - (a < b));
+  };
+  const qk = (id, i) => {
+    const vals = topVals(x => i === "J" ? (x.jumApprox || !validTime(x.jumuah) ? null : x.jumuah)
+      : (x.prayers[i] && !x.prayers[i].approx && validTime(x.prayers[i].iqama) ? x.prayers[i].iqama : null));
+    return `<div class="qk" data-for="${id}">${vals.map(v => `<button type="button" data-v="${v}">${fmt12(v).replace(/ [صم]$/, "")}</button>`).join("")}`
+      + `<button type="button" class="adj" dir="ltr" data-d="-5">−5</button><button type="button" class="adj" dir="ltr" data-d="5">+5</button></div>`;
+  };
+  const qkOff = () => {
+    const vals = topVals(x => x.prayers[3] && !x.prayers[3].approx && typeof x.prayers[3].after_sunset === "number" ? x.prayers[3].after_sunset : null)
+      .map(Number).sort((a, b) => a - b);
+    return vals.length ? `<div class="qk" data-for="fOff">${vals.map(v => `<button type="button" data-v="${v}">${v} د</button>`).join("")}</div>` : "";
+  };
   const posBlock = isMine ? `<div class="hint2">أين المسجد؟ اضغط على مكانه في الخريطة (النقاط الذهبية مساجد موجودة)، أو استعمل موقعك الحالي:</div>
       <div class="fmap" id="fMap"></div>
       <label>الموقع<input type="text" id="fPos" dir="ltr" placeholder="18.131270,-15.963919 أو 42HX+M4X"
@@ -2044,8 +2070,10 @@ function renderEdit(id, newPos) {
     ${prayers.map((p, i) => `<label for="fT${i}">${PRAYER_LABELS[i]}<span class="tRow">${canUnk(i) ? unkBox(i, p.approx) : ""}<input type="time" id="fT${i}" value="${p.approx ? "" : p.iqama}"></span></label>` + (i === 3 ? `
       <label>المغرب بعد الغروب بـ<span><input type="number" id="fOff" min="0" max="60" inputmode="numeric" style="width:4.5em"
         value="${typeof p.after_sunset === "number" && !p.approx ? p.after_sunset : ""}" placeholder="—"> دقيقة</span></label>
-      <div class="hint2" id="fSunHint"></div>` : "")).join("")}
+      ${qkOff()}
+      <div class="hint2" id="fSunHint"></div>` : qk("fT" + i, i))).join("")}
     <label for="fJ">الجمعة<span class="tRow">${canUnk("J") ? unkBox("J", jumUnk) : ""}<input type="time" id="fJ" value="${jumUnk ? "" : jum}"></span></label>
+    ${qk("fJ", "J")}
     <label>${admin ? "انشر للجميع مباشرة (مشرف)" : "شارك مع الجميع (بعد المراجعة)"}<input type="checkbox" id="fShare" checked></label>
     <button class="bigBtn primary" id="fSave">حفظ</button>
     ${!isNew && m.edited ? '<button class="bigBtn" id="fReset">الرجوع للأوقات الأصلية</button>' : ""}
@@ -2080,6 +2108,19 @@ function renderEdit(id, newPos) {
     if (isUnk(3)) $("fOff").value = "";
   };
   [0, 1, 2, 3, 4, "J"].forEach(i => { if ($("fU" + i)) $("fU" + i).onchange = () => { syncUnk(); updSun(); }; });
+  // الأزرار السريعة: تملأ الخانة (وتلغي «لا أعرف»)، و−5/+5 تعدّل ما فيها
+  document.querySelectorAll("#sheetBody .qk button").forEach(b => b.onclick = () => {
+    const id = b.parentElement.dataset.for, inp = $(id);
+    const u = id === "fOff" ? $("fU3") : $(id === "fJ" ? "fUJ" : "fU" + id.slice(2));
+    if (u && u.checked) { u.checked = false; syncUnk(); }
+    if (b.dataset.v !== undefined) inp.value = b.dataset.v;
+    else if (validTime(inp.value)) { const [h, mi] = inp.value.split(":").map(Number); inp.value = hhmm(((h * 60 + mi + Number(b.dataset.d)) % 1440 + 1440) % 1440); }
+    else { const first = b.parentElement.querySelector("[data-v]"); if (first) inp.value = first.dataset.v; }
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    if (id === "fOff") updSun();
+    b.parentElement.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x.dataset.v === inp.value));
+  });
+  document.querySelectorAll("#sheetBody .qk").forEach(q => { const inp = $(q.dataset.for); q.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x.dataset.v === inp.value)); });
   // الضغط على كلمة «لا أعرف» يبدّل الخانة أيضاً (دون أن يفتح خانة الوقت)
   document.querySelectorAll("#sheetBody .unk").forEach(el => el.onclick = e => {
     e.preventDefault(); e.stopPropagation();
@@ -2488,7 +2529,7 @@ function renderPrayerRows() {
   const same = vals.every(v => v === vals[0]);
   $("allMin").innerHTML = (same ? "" : '<option value="" selected>مخصّص لكل صلاة</option>') + opts.map(o =>
     `<option value="${o}" ${same && o === vals[0] ? "selected" : ""}>${o ? o + " دقائق لكل الصلوات" : "إيقاف للكل"}</option>`).join("");
-  if (!same) showCustom(true);
+  // القائمة لكل صلاة مطويّة دائماً عند الفتح (تُفتح بالزر)، حتى لا تطيل الإعدادات
 }
 function showCustom(on) { $("prayerRows").hidden = !on; $("customBtn").textContent = on ? "إخفاء ⌄" : "تخصيص لكل صلاة ‹"; }
 $("customBtn").onclick = () => showCustom($("prayerRows").hidden);
@@ -2515,7 +2556,7 @@ function syncPerm() {
   // لافتة الموقع في الرئيسية تكفي إن كان هو الناقص الوحيد
   $("permHome").hidden = ["dndBtn", "exactBtn", "notifBtn"].every(id => $(id).hidden) && ($("bgLocBtn2").hidden || !$("bgLocBtn").hidden);
 }
-function syncDiag() { $("diagBox").hidden = $("bgStat").hidden && $("silentStat").hidden; }
+function syncDiag() { $("diagBox").hidden = $("bgStat").hidden && $("silentStat").hidden && $("missStat").hidden; }
 $("adhkarRemind").checked = settings.adhkarRemind;
 $("adhkarRemind").onchange = e => { settings.adhkarRemind = e.target.checked; store.set("settings", settings); scheduleAdhkarReminders(); };
 $("fajrSoundSel").value = settings.fajrSound;
@@ -2535,6 +2576,7 @@ if (Alarm) Alarm.features().then(f => {
   silentLogOk = !!(f && f.silentLog);
   silentV3 = !!(f && f.silentV3);
   missOk = !!(f && f.miss); $("missRow").hidden = !missOk;
+  missLogOk = !!(f && f.missLog); refreshMissStat();
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
   widgetOk = !!(f && f.widget); syncWidget();
   widgetAct = !!(f && f.widget2); checkWidgetAction();
@@ -2547,7 +2589,7 @@ if (Alarm) Alarm.features().then(f => {
 }).catch(() => {});
 $("silentOn").checked = settings.silentOn;
 $("missOn").checked = settings.missOn;
-$("missOn").onchange = e => { settings.missOn = e.target.checked; store.set("settings", settings); scheduleAll(); };
+$("missOn").onchange = e => { settings.missOn = e.target.checked; store.set("settings", settings); scheduleAll(); refreshMissStat(); };
 // إعدادات الودجت: تُرسل معه فيتغيّر على الشاشة فوراً
 $("widgetAlpha").value = String(settings.widgetAlpha);
 $("widgetBand").checked = settings.widgetBand;
@@ -2689,9 +2731,32 @@ async function refreshBgStat() {
   }
   $("bgStat").innerHTML = `${mark(bg)} الموقع «طوال الوقت» ${bg ? "" : "(دونه لا يتغيّر المسجد والتطبيق مغلق)"}<br><b>آخر اختيار في الخلفية:</b> ${escapeHtml(last)}`;
 }
-let bgLogOk = false;
+let bgLogOk = false, missLogOk = false;
+// آخر فحص «فاتتك الجماعة؟» والتطبيق مغلق
+async function refreshMissStat() {
+  const show = !!Alarm && missLogOk && settings.missOn;
+  $("missStat").hidden = !show; syncDiag();
+  if (!show) return;
+  let r = {};
+  try { r = await Alarm.missLog(); } catch {}
+  let t = "لا يوجد فحص بعد (يحدث بعد إقامة مسجدك بـ3 دقائق، حين يوجد قريب يقيم بعده)";
+  if (r && r.outcome) {
+    const when = new Date(r.at).toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" });
+    t = `${r.prayer || ""}، ${when} — ` + ({
+      sent: `أُرسل الإشعار: ${r.mosque} على بعد ${r.dist} م`,
+      none: `لا إشعار: لا مسجد قريب تلحقه مشياً (أقرب مسجد إليك على بعد ${r.dist} م)`,
+      inMosque: `لا إشعار: كنت في المسجد (على بعد ${r.dist} م)`,
+      far: `لا إشعار: أنت بعيد عن المساجد (${(r.dist / 1000).toFixed(1)} كم)`,
+      notNow: `لا إشعار: أقرب مسجد إليك (على بعد ${r.dist} م) ليست إقامته الآن`,
+      weak: `لم يتم: دقة الموقع ضعيفة (± ${r.dist} م)`,
+      noloc: "لم يتم: تعذّر تحديد الموقع",
+      error: "حدث خطأ"
+    }[r.outcome] || r.outcome);
+  }
+  $("missStat").innerHTML = `<b>آخر فحص «فاتتك الجماعة؟»:</b> ${escapeHtml(t)}`;
+}
 async function refreshBgLoc() {
-  refreshBgStat();
+  refreshBgStat(); refreshMissStat();
   let show = false;
   if (Alarm && (currentWhy !== "fixed" || hasPins() || settings.silentOn)) {
     try { show = !(await Alarm.bgLocationStatus()).granted; } catch {}
