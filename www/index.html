@@ -2463,9 +2463,20 @@ function buildAutoPlan(alarms) {
       if (x) { const r = x.hour * 60 + x.minute; ring = Math.min(ring, r); iq = Math.min(iq, x.iq); last = Math.max(last, r); }
     }
     const t0 = Math.max(0, Math.min(iq - 20, ring - 5)), end = Math.max(t0, last - 5);
+    // فحص قبل تنبيه كل مسجد من أقرب 10 بـ4 دقائق: من وصل مسجده بعد الفحص السابق (كان في الطريق قرب مسجد آخر)
+    // لا يرنّ له تنبيه المسجد الذي مرّ به. (الخلل: تنبيه «مسجد بلا اسم» 8:10 والمصلي عند مسجد الولي منذ 8:00)
+    const near = new Set();
+    for (const v of variants.slice(0, 10)) {
+      const x = v.alarms.find(y => y.id === a.id);
+      if (x) near.add(Math.max(t0, x.hour * 60 + x.minute - 4));
+    }
+    const grid = [];
+    for (let t = t0; t < end && grid.length < 12; t += 15) grid.push(t);
+    grid.push(end);
     const times = [];
-    for (let t = t0; t < end && times.length < 12; t += 15) times.push(t);
-    times.push(end);
+    for (const t of [...[...near].sort((p, q) => p - q), ...grid])
+      if (times.length < 19 && !times.some(u => Math.abs(u - t) < 3)) times.push(t);
+    times.sort((p, q) => p - q);
     times.forEach((t, k) => checks.push({ id: 1000 + 100 * k + a.id, slot: a.id, check: true,
       hour: Math.floor(t / 60), minute: t % 60, weekday: a.weekday }));
   }
