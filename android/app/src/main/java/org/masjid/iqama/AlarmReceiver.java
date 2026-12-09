@@ -54,7 +54,9 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
         // شبكة أمان: أي تنبيه يصل بعد موعد إرجاع الصوت يرجعه
-        SilentMode.restoreIfDue(c);
+        // (إلا تنبيه الإرجاع نفسه: يعمل أدناه وينتظر حتى يتحقق أن الصوت رجع)
+        String raw = intent.getStringExtra(IqamaAlarms.EXTRA_ALARM);
+        if (raw == null || !(raw.contains("silentRestore") || raw.contains("silentBackup"))) SilentMode.restoreIfDue(c);
         if (ACTION_STOP.equals(intent.getAction())) {
             stopSound();
             return;
@@ -80,11 +82,16 @@ public class AlarmReceiver extends BroadcastReceiver {
         // فحص الموقع قبل الصلاة بساعة: لا صوت ولا إشعار، فقط اختيار أقرب مسجد
         // الصامت في المسجد: فحص الموقع عند وقت الإقامة، أو إرجاع الصوت بعد انتهاء المدة
         if (a.optBoolean("silentRestore", false)) {
-            SilentMode.restore(c);
+            PendingResult pr = goAsync();
+            SilentMode.restore(c, pr::finish);
             return;
         }
-        // الإرجاع الاحتياطي: restoreIfDue أعلاه قام بالعمل
-        if (a.optBoolean("silentBackup", false)) return;
+        // الإرجاع الاحتياطي (بعد 3 دقائق): يتحقق أن الصوت رجع فعلاً، وإلا يحاول من جديد
+        if (a.optBoolean("silentBackup", false)) {
+            PendingResult pr = goAsync();
+            SilentMode.verifyRestored(c, pr::finish);
+            return;
+        }
         // الفحصان يعملان داخل خدمة أمامية قصيرة ليحصلا على GPS والواي فاي كاملين؛
         // إن رفض أندرويد بدءها نفحص هنا بالطريقة القديمة
         if (a.optBoolean("silent", false)) {

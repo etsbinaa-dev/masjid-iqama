@@ -368,61 +368,124 @@ final class SilentMode {
 
     /** يرجع وضع «عدم الإزعاج» ووضع الصوت كما كانا قبل الصامت. */
     static void restore(Context c) {
+        restore(c, null);
+    }
+
+    /**
+     * الإرجاع على مراحل: سامسونج (أندرويد 15) يطبّق تغيير «عدم الإزعاج» متأخراً، فقراءة الحالة فوراً بعد الإطفاء
+     * كانت تجده ما زال مفعّلاً، وتغيير الرنين وقتها كان يبقيه صامتاً (التشخيص: r2→0 f1→2).
+     * الآن: نطفئ «عدم الإزعاج»، ثم نتحقق بعد ثانيتين و5 و9 ثوانٍ، ونعيد المحاولة بطرق مختلفة حتى يرجع.
+     * والإرجاع الاحتياطي بعد 3 دقائق يتحقق مرة أخرى.
+     */
+    static void restore(Context c, Runnable done) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
         try { NotificationManagerCompat.from(c).cancel(NOTIF_ID); } catch (Exception ignored) {}
-        if (!sp.contains("before")) return;
+        if (!sp.contains("before")) {
+            if (done != null) done.run();
+            return;
+        }
         int before = sp.getInt("before", -1), filter = sp.getInt("filter", -1), ringVol = sp.getInt("ringVol", -1);
         String how = sp.getString("how", "ringer");
-        sp.edit().remove("before").remove("set").remove("filter").remove("until").remove("ringVol").remove("how").apply();
+        sp.edit().remove("before").remove("set").remove("filter").remove("until").remove("ringVol").remove("how")
+            .putInt("tgtRinger", before).putInt("tgtFilter", filter).putInt("tgtVol", ringVol).putString("tgtHow", how)
+            .putLong("tgtAt", System.currentTimeMillis()).apply();
+        enforce(c, 0, new StringBuilder(how), done);
+    }
+
+    /** موعد الإرجاع الاحتياطي (بعد 3 دقائق): إن لم يرجع الصوت بعد، نحاول من جديد. */
+    static void verifyRestored(Context c, Runnable done) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        long at = sp.getLong("tgtAt", 0);
+        if (at <= 0 || System.currentTimeMillis() - at > 40 * 60_000L || restoredOk(c)) {
+            if (done != null) done.run();
+            return;
+        }
+        enforce(c, 0, new StringBuilder(sp.getString("tgtHow", "?")).append(" ⟲"), done);
+    }
+
+    private static boolean restoredOk(Context c) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        int before = sp.getInt("tgtRinger", -1), filter = sp.getInt("tgtFilter", -1);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        boolean canZen = nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyGranted(c);
-        // أولاً «عدم الإزعاج»: نرجعه كما كان (غالباً: مطفأ)
-        if (filter > 0 && canZen) {
-            try {
-                if (nm.getCurrentInterruptionFilter() != filter) nm.setInterruptionFilter(filter);
-            } catch (Exception ignored) {
-            }
-        }
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-        if (am != null && before >= 0) {
-            try {
-                if (am.getRingerMode() != before) am.setRingerMode(before);
-            } catch (Exception ignored) {
+        boolean canZen = nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyGranted(c);
+        int ringerNow = am != null ? am.getRingerMode() : -1;
+        int filterNow = canZen ? nm.getCurrentInterruptionFilter() : -1;
+        return (before < 0 || ringerNow == before) && (filter <= 0 || !canZen || filterNow == filter);
+    }
+
+    private static final long[] VERIFY_MS = {2000, 3000, 4000};
+
+    private static void enforce(Context c, int attempt, StringBuilder dbg, Runnable done) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        int before = sp.getInt("tgtRinger", -1), filter = sp.getInt("tgtFilter", -1), ringVol = sp.getInt("tgtVol", -1);
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        boolean canZen = nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyGranted(c);
+        if (attempt == 0) {
+            // المحاولة الأولى: نطفئ «عدم الإزعاج» فقط، ونترك الرنين حتى يطبّق النظام الإطفاء
+            if (filter > 0 && canZen) {
+                try { if (nm.getCurrentInterruptionFilter() != filter) nm.setInterruptionFilter(filter); } catch (Exception ignored) {}
             }
-            // لم يرجع الرنين؟ (سامسونج: مستوى صوت الرنين بقي صفراً) نرفع الكتم ونرجع مستوى الصوت ثم نعيد المحاولة
-            if (am.getRingerMode() != before && before == AudioManager.RINGER_MODE_NORMAL) {
-                try {
-                    if (canZen && filter > 0) nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
-                } catch (Exception ignored) {
+            if (am != null && before >= 0 && filter <= 0) {
+                try { if (am.getRingerMode() != before) am.setRingerMode(before); } catch (Exception ignored) {}
+            }
+        } else if (am != null) {
+            int ringerNow = am.getRingerMode();
+            int filterNow = canZen ? nm.getCurrentInterruptionFilter() : -1;
+            dbg.append(" · ").append(attempt).append(":r").append(ringerNow).append(" f").append(filterNow);
+            if (attempt % 2 == 1) {
+                // الطريقة الثانية: رفع الكتم ومستوى الرنين ثم وضع الرنين العادي (يُخرج النظامَ من «عدم الإزعاج» أيضاً)، ثم الإطفاء مرة أخرى
+                if (before == AudioManager.RINGER_MODE_NORMAL) {
+                    try { am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0); } catch (Exception ignored) {}
+                    try {
+                        if (am.getStreamVolume(AudioManager.STREAM_RING) == 0) {
+                            int v = ringVol > 0 ? ringVol : Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_RING) / 2);
+                            am.setStreamVolume(AudioManager.STREAM_RING, v, 0);
+                        }
+                    } catch (Exception ignored) {}
                 }
-                try {
-                    am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0);
-                } catch (Exception ignored) {
+                try { if (before >= 0) am.setRingerMode(before); } catch (Exception ignored) {}
+                if (filter > 0 && canZen) {
+                    try { nm.setInterruptionFilter(filter); } catch (Exception ignored) {}
                 }
-                try {
-                    if (am.getStreamVolume(AudioManager.STREAM_RING) == 0) {
-                        int v = ringVol > 0 ? ringVol : Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_RING) / 2);
-                        am.setStreamVolume(AudioManager.STREAM_RING, v, 0);
-                    }
-                } catch (Exception ignored) {
+            } else {
+                // الطريقة الثالثة: الإطفاء أولاً ثم الرنين
+                if (filter > 0 && canZen) {
+                    try { nm.setInterruptionFilter(filter); } catch (Exception ignored) {}
                 }
-                try {
-                    am.setRingerMode(before);
-                } catch (Exception ignored) {
-                }
+                try { if (before >= 0) am.setRingerMode(before); } catch (Exception ignored) {}
             }
         }
-        // نتيجة الإرجاع وتفاصيلها تُحفظ مع آخر فحص لتظهر في «تشخيص»
+        if (attempt < VERIFY_MS.length && !(attempt > 0 && restoredOk(c))) {
+            final int next = attempt + 1;
+            handler.postDelayed(() -> {
+                if (restoredOk(c)) record(c, true, dbg, done);
+                else enforce(c, next, dbg, done);
+            }, VERIFY_MS[attempt]);
+            return;
+        }
+        record(c, restoredOk(c), dbg, done);
+    }
+
+    /** نتيجة الإرجاع وتفاصيلها تُحفظ مع آخر فحص لتظهر في «تشخيص». */
+    private static void record(Context c, boolean ok, StringBuilder dbg, Runnable done) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
         try {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            boolean canZen = nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyGranted(c);
             int ringerNow = am != null ? am.getRingerMode() : -1;
             int filterNow = canZen ? nm.getCurrentInterruptionFilter() : -1;
-            boolean ok = (before < 0 || ringerNow == before) && (filter <= 0 || !canZen || filterNow == filter);
             JSONObject l = lastLog(c);
             l.put("restoredAt", System.currentTimeMillis());
             l.put("restoreOk", ok);
-            l.put("dbg", how + " r" + before + "→" + ringerNow + " f" + filter + "→" + filterNow);
+            l.put("dbg", dbg + " · r" + sp.getInt("tgtRinger", -1) + "→" + ringerNow + " f" + sp.getInt("tgtFilter", -1) + "→" + filterNow);
             sp.edit().putString("lastLog", l.toString()).apply();
         } catch (Exception ignored) {
+        }
+        if (done != null) {
+            try { done.run(); } catch (Exception ignored) {}
         }
     }
 
