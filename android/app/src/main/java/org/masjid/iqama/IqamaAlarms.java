@@ -128,6 +128,19 @@ public final class IqamaAlarms {
         return PendingIntent.getBroadcast(c, a.optInt("id"), intent, flags);
     }
 
+    /** موعد أقرب فحص «صامت في المسجد» قادم، أو -1 إن كان الصامت متوقفاً (لودجت الصامت). */
+    static long nextSilentAt(Context c, long now) {
+        JSONArray alarms = load(c);
+        long best = -1;
+        for (int i = 0; i < alarms.length(); i++) {
+            JSONObject a = alarms.optJSONObject(i);
+            if (a == null || !a.optBoolean("silent", false)) continue;
+            long t = nextTime(a.optInt("hour"), a.optInt("minute"), a.optInt("weekday", 0), now);
+            if (best < 0 || t < best) best = t;
+        }
+        return best;
+    }
+
     /** التنبيه المحفوظ بهذا الرقم (أو null). */
     static JSONObject find(Context c, int id) {
         JSONArray alarms = load(c);

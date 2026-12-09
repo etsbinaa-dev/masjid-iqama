@@ -82,15 +82,41 @@
                 android:textDirection="rtl"
                 android:textSize="20sp"
                 android:textStyle="bold" />
-            <TextView android:includeFontPadding="false" android:shadowColor="#DD000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"
-                android:id="@+id/w_left"
+            <!-- العدّ التنازلي يتحرك وحده كل ثانية (Chronometer)، ثم وقت الأذان -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:singleLine="true"
-                android:textColor="#F3E7C4"
-                android:textDirection="rtl"
-                android:textSize="15sp" />
+                android:layout_marginTop="3dp"
+                android:gravity="center_vertical"
+                android:layoutDirection="rtl"
+                android:orientation="horizontal">
+                <Chronometer
+                    android:id="@+id/w_cd"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/widget_pill"
+                    android:includeFontPadding="false"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="3dp"
+                    android:singleLine="true"
+                    android:textColor="#FFE39A"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+                <TextView android:includeFontPadding="false" android:shadowColor="#DD000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"
+                    android:id="@+id/w_left"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:textColor="#F3E7C4"
+                    android:textDirection="rtl"
+                    android:textSize="15sp" />
+            </LinearLayout>
         </LinearLayout>
         <TextView android:includeFontPadding="false" android:shadowColor="#DD000000" android:shadowRadius="4" android:shadowDx="0" android:shadowDy="1"
             android:id="@+id/w_time"

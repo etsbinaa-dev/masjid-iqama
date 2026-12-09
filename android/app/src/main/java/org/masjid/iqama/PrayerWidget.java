@@ -141,7 +141,11 @@ public class PrayerWidget extends AppWidgetProvider {
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             int[] ids = m.getAppWidgetIds(new ComponentName(c, PrayerWidget.class));
-            if (ids == null || ids.length == 0) return;
+            int[] nIds = m.getAppWidgetIds(new ComponentName(c, NextWidget.class));
+            int[] sIds = m.getAppWidgetIds(new ComponentName(c, SilentWidget.class));
+            int[] aIds = m.getAppWidgetIds(new ComponentName(c, AdhkarWidget.class));
+            if (ids == null) ids = new int[0];
+            if (ids.length + len(nIds) + len(sIds) + len(aIds) == 0) return;
             long now = System.currentTimeMillis();
             JSONObject main = load(c, "main"), w = pick(c, main);
             long nextAt = -1;
@@ -192,6 +196,7 @@ public class PrayerWidget extends AppWidgetProvider {
                     v.setTextViewText(R.id.w_prayer, "افتح التطبيق");
                     v.setTextViewText(R.id.w_left, "لتحديث الأوقات");
                     v.setTextViewText(R.id.w_time, "");
+                    v.setViewVisibility(R.id.w_cd, android.view.View.GONE);
                     v.setViewVisibility(R.id.w_bottom, android.view.View.GONE);
                 } else {
                     String hijri = main == null ? "" : optPath(main, "hijri", key(today));
@@ -211,7 +216,10 @@ public class PrayerWidget extends AppWidgetProvider {
                     int mins = (int) Math.ceil((nextAt - now) / 60000.0);
                     // مع الأذان وأكثر من ساعة: صيغة قصيرة (بعد 9 س 24 د) حتى لا ينقطع السطر
                     String left = adhan.isEmpty() || mins < 60 ? arDuration(mins) : shortDuration(mins);
-                    v.setTextViewText(R.id.w_left, adhan.isEmpty() ? left : left + " · الأذان " + fmt12short(adhan));
+                    // العدّ يتحرك وحده كل ثانية؛ وفي أندرويد قديم (قبل 7) يبقى النص «بعد ...» يتحدّث كل دقيقة
+                    sp(v, R.id.w_cd, 14, k);
+                    if (countdown(v, R.id.w_cd, nextAt, now)) v.setTextViewText(R.id.w_left, adhan.isEmpty() ? "" : "الأذان " + fmt12short(adhan));
+                    else v.setTextViewText(R.id.w_left, adhan.isEmpty() ? left : left + " · الأذان " + fmt12short(adhan));
                     // الأعمدة: صلوات يوم الصلاة القادمة، والقادمة بإطار ذهبي، وما مضى باهت
                     boolean big = isBig(m, id);
                     v.setViewVisibility(R.id.w_bottom, big ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -236,8 +244,13 @@ public class PrayerWidget extends AppWidgetProvider {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
                 m.updateAppWidget(id, v);
             }
+            JSONObject st0 = main == null ? null : main.optJSONObject("style");
+            int alpha0 = st0 == null ? 0 : Math.max(0, Math.min(4, st0.optInt("alpha", 0)));
+            drawNext(c, m, nIds, next, nextAt, now, alpha0);
+            drawSilent(c, m, sIds, now, alpha0);
+            drawAdhkar(c, m, aIds, w, now, alpha0);
             // التحديث القادم: كل دقيقة للعدّ (منبّه غير موقظ: لا يعمل والشاشة مطفأة)، أو بعد ساعة إن لم توجد بيانات
-            long at = nextAt > 0 ? Math.min(nextAt + 60_000L, (now / 60_000L + 1) * 60_000L + 1_000L) : now + 3_600_000L;
+            long at = nextAt > 0 ? Math.min(nextAt + 1_000L, (now / 60_000L + 1) * 60_000L + 1_000L) : now + 3_600_000L;
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             if (am != null) {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) am.setExact(AlarmManager.RTC, at, tickIntent(c));
@@ -245,6 +258,123 @@ public class PrayerWidget extends AppWidgetProvider {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    private static int len(int[] a) {
+        return a == null ? 0 : a.length;
+    }
+
+    /** عدّ تنازلي يتحرك وحده حتى وقت الإقامة (أندرويد 7 فأحدث). */
+    private static boolean countdown(RemoteViews v, int id, long at, long now) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || at <= now) {
+            v.setViewVisibility(id, android.view.View.GONE);
+            return false;
+        }
+        v.setChronometer(id, android.os.SystemClock.elapsedRealtime() + (at - now), "باقي %s", true);
+        v.setChronometerCountDown(id, true);
+        v.setViewVisibility(id, android.view.View.VISIBLE);
+        return true;
+    }
+
+    private static PendingIntent openApp(Context c, int req, String action) {
+        Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (action != null) i.putExtra(EXTRA_ACTION, action);
+        return PendingIntent.getActivity(c, req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** الودجت الصغير: «إقامة المغرب» ووقتها والعدّ. */
+    private static void drawNext(Context c, AppWidgetManager m, int[] ids, JSONArray next, long nextAt, long now, int alpha) {
+        if (ids == null) return;
+        for (int id : ids) {
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.next_widget);
+            v.setInt(R.id.n_root, "setBackgroundResource", BG[alpha]);
+            if (next == null) {
+                v.setTextViewText(R.id.n_label, "افتح التطبيق");
+                v.setTextViewText(R.id.n_time, "");
+                v.setTextViewText(R.id.n_left, "لتحديث الأوقات");
+                v.setViewVisibility(R.id.n_cd, android.view.View.GONE);
+            } else {
+                v.setTextViewText(R.id.n_label, "إقامة " + next.optString(0));
+                v.setTextViewText(R.id.n_time, (next.optInt(2, 0) == 1 ? "~" : "") + fmt12(next.optString(1)));
+                int mins = (int) Math.ceil((nextAt - now) / 60000.0);
+                boolean cd = countdown(v, R.id.n_cd, nextAt, now);
+                v.setTextViewText(R.id.n_left, cd ? "" : mins < 60 ? arDuration(mins) : shortDuration(mins));
+                v.setViewVisibility(R.id.n_left, cd ? android.view.View.GONE : android.view.View.VISIBLE);
+            }
+            v.setOnClickPendingIntent(R.id.n_root, openApp(c, 10, null));
+            m.updateAppWidget(id, v);
+        }
+    }
+
+    /** ودجت الصامت: صامت حتى كذا (مع زر الإرجاع)، أو مفعّل والفحص القادم، أو متوقف. */
+    private static void drawSilent(Context c, AppWidgetManager m, int[] ids, long now, int alpha) {
+        if (ids == null || ids.length == 0) return;
+        SharedPreferences sp = c.getSharedPreferences("iqama_silent", Context.MODE_PRIVATE);
+        long until = sp.getLong("until", 0);
+        boolean on = sp.contains("before") && until > now;
+        String state;
+        if (on) state = "🔕 صامت حتى " + fmt12(hhmm(until));
+        else {
+            long nx = IqamaAlarms.nextSilentAt(c, now);
+            state = nx < 0 ? "متوقف · فعّله من الإعدادات" : "مفعّل ✓ · القادم " + fmt12(hhmm(nx));
+        }
+        for (int id : ids) {
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.silent_widget);
+            v.setInt(R.id.s_root, "setBackgroundResource", BG[alpha]);
+            v.setTextViewText(R.id.s_state, state);
+            v.setViewVisibility(R.id.s_btn, on ? android.view.View.VISIBLE : android.view.View.GONE);
+            Intent un = new Intent(c, AlarmReceiver.class).setAction(SilentMode.ACTION_UNSILENCE);
+            v.setOnClickPendingIntent(R.id.s_btn, PendingIntent.getBroadcast(c, 7710, un,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+            v.setOnClickPendingIntent(R.id.s_root, openApp(c, 11, null));
+            m.updateAppWidget(id, v);
+        }
+    }
+
+    /** ودجت الأذكار: نفس منطق التطبيق (بعد الصلاة، الكهف يوم الجمعة، الصباح، المساء، النوم). */
+    private static void drawAdhkar(Context c, AppWidgetManager m, int[] ids, JSONObject w, long now, int alpha) {
+        if (ids == null || ids.length == 0) return;
+        Calendar today = Calendar.getInstance();
+        today.setTimeInMillis(now);
+        JSONObject days = w == null ? null : w.optJSONObject("days");
+        JSONArray list = days == null ? null : days.optJSONArray(key(today));
+        String sec = "";
+        if (list != null && list.length() >= 5) {
+            long[] t = new long[5];
+            for (int i = 0; i < 5; i++) t[i] = at(today, list.optJSONArray(i) == null ? "" : list.optJSONArray(i).optString(1));
+            int last = -1;
+            for (int i = 0; i < 5; i++) if (t[i] > 0 && t[i] <= now) last = i;
+            long since = last >= 0 ? (now - t[last]) / 60000 : -1;
+            if (since >= 5 && since <= 40) sec = "after";
+            else if (today.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY && now < t[2]) sec = "kahf";
+            else if (now >= t[0] && now < t[1]) sec = "morning";
+            else if (now >= t[2] && now < t[4]) sec = "evening";
+            else if (now >= t[4] || today.get(Calendar.HOUR_OF_DAY) < 3) sec = "sleep";
+        }
+        String ic, title, sub;
+        switch (sec) {
+            case "after": ic = "🕌"; title = "أذكار بعد الصلاة"; sub = "وقتها الآن · اضغط لتبدأ"; break;
+            case "kahf": ic = "📖"; title = "سورة الكهف"; sub = "يوم الجمعة · اضغط لتقرأ"; break;
+            case "morning": ic = "☀️"; title = "أذكار الصباح"; sub = "وقتها الآن · اضغط لتبدأ"; break;
+            case "evening": ic = "🌇"; title = "أذكار المساء"; sub = "وقتها الآن · اضغط لتبدأ"; break;
+            case "sleep": ic = "🌙"; title = "أذكار النوم"; sub = "وقتها الآن · اضغط لتبدأ"; break;
+            default: ic = "📿"; title = "الأذكار"; sub = "اضغط لتختار"; break;
+        }
+        for (int id : ids) {
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.adhkar_widget);
+            v.setInt(R.id.a_root, "setBackgroundResource", BG[alpha]);
+            v.setTextViewText(R.id.a_ic, ic);
+            v.setTextViewText(R.id.a_title, title);
+            v.setTextViewText(R.id.a_sub, sub);
+            v.setOnClickPendingIntent(R.id.a_root, openApp(c, 12, "adhkar:" + sec));
+            m.updateAppWidget(id, v);
+        }
+    }
+
+    private static String hhmm(long t) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(t);
+        return String.format(Locale.US, "%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE));
     }
 
     @Override

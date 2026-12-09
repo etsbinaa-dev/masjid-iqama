@@ -335,6 +335,7 @@ final class SilentMode {
         } catch (Exception ignored) {
         }
         showOn(c, until);
+        PrayerWidget.refresh(c);   // ودجت الصامت: «صامت حتى ...»
     }
 
     private static void showOn(Context c, long until) {
@@ -485,6 +486,7 @@ final class SilentMode {
             sp.edit().putString("lastLog", l.toString()).apply();
         } catch (Exception ignored) {
         }
+        PrayerWidget.refresh(c);   // ودجت الصامت يرجع إلى «مفعّل»
         if (done != null) {
             try { done.run(); } catch (Exception ignored) {}
         }

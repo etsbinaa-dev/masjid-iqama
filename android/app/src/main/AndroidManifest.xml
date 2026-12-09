@@ -46,6 +46,24 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_widget_info" />
         </receiver>
+        <receiver android:name=".NextWidget" android:exported="true" android:label="@string/widget_next_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_widget_info" />
+        </receiver>
+        <receiver android:name=".SilentWidget" android:exported="true" android:label="@string/widget_silent_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/silent_widget_info" />
+        </receiver>
+        <receiver android:name=".AdhkarWidget" android:exported="true" android:label="@string/widget_adhkar_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/adhkar_widget_info" />
+        </receiver>
         <!-- إعادة الجدولة بعد إعادة تشغيل الجوال أو تحديث التطبيق أو تغيير الوقت -->
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

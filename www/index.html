@@ -1438,7 +1438,12 @@ let widgetOk = false, widgetSent = "", widgetAct = false;
 // زر القبلة في الودجت يفتح التطبيق ويترك طلباً نقرؤه هنا
 function checkWidgetAction() {
   if (!widgetAct || !Alarm) return;
-  Alarm.widgetAction().then(r => { if (r && r.action === "qibla" && $("qiblaView").hidden) openQibla(); }).catch(() => {});
+  Alarm.widgetAction().then(r => {
+    const a = (r && r.action) || "";
+    if (a === "qibla" && $("qiblaView").hidden) openQibla();
+    // ودجت «أذكار الآن»: يفتح الأذكار المقترحة مباشرة، أو صفحة الأذكار
+    else if (a.startsWith("adhkar:")) { const sec = a.slice(7); if (sec === "kahf") openKahf(); else if (sec) openAdhkar(sec); else showTab("adhkar"); }
+  }).catch(() => {});
 }
 function syncWidget() {
   if (!widgetOk || !cfg || !Alarm) return;
