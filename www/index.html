@@ -139,7 +139,7 @@
   .qiblaBtn { position:absolute; top:12px; left:12px; width:40px; height:40px; border-radius:50%; border:1px solid var(--hair);
               background:transparent; color:var(--accent); display:flex; align-items:center; justify-content:center; padding:0; z-index:2; }
   .qiblaBtn .si { width:22px; height:22px; }
-  :root[data-theme="ottoman"] .qiblaBtn { top:34px; border-color:rgba(43,179,166,.35); }
+  :root[data-theme="ottoman"] .qiblaBtn { top:16px; border-color:rgba(43,179,166,.35); }
   #qiblaView { position:fixed; inset:0; background:var(--bg); z-index:10; display:flex; flex-direction:column; }
   #qiblaView[hidden] { display:none; }
   .qibla { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:16px; text-align:center; }
@@ -328,7 +328,7 @@
   html.sky[data-sky="sunset"] { --s1:#34467a; --s2:#b8657a; --s3:#f0a565; --sun:#ffd27a; }
   html.sky[data-sky="dusk"] { --s1:#121c38; --s2:#283261; --s3:#55467a; }
   html.sky.homeTab body { background:linear-gradient(180deg,var(--s1) 0%,var(--s2) 50%,var(--s3) 100%) fixed; color:var(--ink); transition:background 1s; }
-  html.sky .band::before { display:none !important; }
+  .band::before { display:none !important; }
   html.sky.homeTab #pgHome .band { background:none; color:var(--ink); padding:16px 18px 0; border-radius:0; }
   html.sky.homeTab #pgHome .band h1 { color:var(--ink); text-shadow:none; }
   html.sky.homeTab #pgHome .band .date, html.sky.homeTab #pgHome .band .where { color:var(--ink2); opacity:1; }
@@ -372,7 +372,7 @@
   /* أضيق أكثر: حتى مع خط الجوال الكبير تظهر الرئيسية كلها بلا نزول */
   #pgHome { gap:9px; }
   #pgHome .band { padding-bottom:10px; }
-  :root[data-theme="ottoman"] #pgHome .band { padding-top:24px; }
+  :root[data-theme="ottoman"] #pgHome .band { padding-top:14px; }
   .pit:not(.next) { padding:7px 16px; }
   .pit.next { padding:9px 16px 8px; }
   .pit.next .nxl { gap:0; }
@@ -533,7 +533,7 @@
   .pinPick.on { border-color:var(--accent); }
   /* ---- لمسات المظهر العثماني ---- */
   :root[data-theme="ottoman"] body { background:linear-gradient(180deg,#0e2036 0%,#0a1626 340px) no-repeat, #0a1626; }
-  :root[data-theme="ottoman"] .band { position:relative; background:transparent; padding-top:30px; border-radius:0; }
+  :root[data-theme="ottoman"] .band { position:relative; background:transparent; padding-top:14px; border-radius:0; }
   :root[data-theme="ottoman"] .band::before { content:""; position:absolute; top:0; left:-16px; right:-16px; height:14px; opacity:.9;
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='16' viewBox='0 0 32 16'%3E%3Cpath d='M0 8 L8 0 L16 8 L8 16 Z' fill='%232bb3a6'/%3E%3Cpath d='M16 8 L24 0 L32 8 L24 16 Z' fill='%23d9b25a'/%3E%3Ccircle cx='8' cy='8' r='2.2' fill='%230a1626'/%3E%3Ccircle cx='24' cy='8' r='2.2' fill='%230a1626'/%3E%3C/svg%3E"); background-size:28px 14px; }
   :root[data-theme="ottoman"] .band h1 { color:#fff; text-shadow:0 0 24px rgba(43,179,166,.35); }
@@ -561,31 +561,6 @@
   :root[data-theme="ottoman"] .mtimes span { background:#0d1d31; }
   :root[data-theme="ottoman"] .dhikr, :root[data-theme="ottoman"] .kahfCard { border:1px solid rgba(43,179,166,.18); }
   :root[data-theme="ottoman"] select, :root[data-theme="ottoman"] .form input { background:#0d1d31; color:var(--text); border:1px solid rgba(43,179,166,.3); }
-  /* ===== سماء اليوم في كل الصفحات: نفس لون السماء وبطاقات زجاجية، فلا تنافر بين الرئيسية وباقي التطبيق ===== */
-  html.sky { --acc:#ffe39a; --onAcc:#0b1626; }
-  html.sky[data-sky="morning"], html.sky[data-sky="noon"], html.sky[data-sky="afternoon"] { --acc:#0c4a78; --onAcc:#ffffff; color-scheme:light; }
-  :root.sky[data-theme] { --bg:var(--s2); --card:var(--glass); --card2:var(--glass); --line:var(--glassLine); --hair:var(--glassLine);
-    --text:var(--ink); --muted:var(--ink2); --accent:var(--acc); --on-accent:var(--onAcc); --teal:var(--ink);
-    --head:transparent; --headText:var(--ink); --gold1:var(--acc); --gold2:var(--acc); --onGold:var(--onAcc); --navbg:var(--glass); }
-  :root.sky[data-theme] body, :root.sky[data-theme] :is(#adhkarView,#kahfView,#qiblaView,#tasbihView,#sheet) {
-    background:linear-gradient(180deg,var(--s1) 0%,var(--s2) 50%,var(--s3) 100%) fixed; color:var(--ink); }
-  :root.sky[data-theme] .adhkarHead { background:transparent; border-bottom-color:var(--glassLine); }
-  :root.sky[data-theme] .mrow .tag.on, :root.sky[data-theme] .qk button.on { color:var(--onAcc); }
-  :root.sky[data-theme] .ptr { background:var(--s1); }
-  :root.sky[data-theme] .band h1, :root.sky[data-theme] .pageTitle { color:var(--ink); text-shadow:none; }
-  :root.sky[data-theme] .bnav { background:var(--glass); border-top:1px solid var(--glassLine); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
-  :root.sky[data-theme] .bnav button { color:var(--ink2); }
-  :root.sky[data-theme] .bnav button.on, :root.sky[data-theme] .bnav button.on .si, :root.sky[data-theme] .bnav button.on span { color:var(--ink); }
-  :root.sky[data-theme] .bnav button.on .ic { background:var(--glass); }
-  :root.sky[data-theme] :is(.mrow,.rowBtn,.pinRow,.dhikr,.kahfCard,.tiles button,.smart,.nearBtn) { border:1px solid var(--glassLine); }
-  :root.sky[data-theme] .tiles button .si, :root.sky[data-theme] .tiles button span, :root.sky[data-theme] .smart b, :root.sky[data-theme] .friBanner { color:var(--ink); }
-  :root.sky[data-theme] .mtimes span { background:var(--glass); }
-  :root.sky[data-theme] select, :root.sky[data-theme] .form input { background:var(--glass); color:var(--ink); border:1px solid var(--glassLine); }
-  :root.sky[data-theme] select option { background:var(--s2); color:var(--ink); }
-  :root.sky[data-theme] .ring { --rc:var(--acc); --rt:var(--glassLine); }
-  :root.sky[data-theme] .ring b { color:var(--ink); }
-  :root.sky[data-theme] #smartIc { background:var(--glass); }
-  :root.sky[data-theme] #smartIc .si { color:var(--ink); }
 </style>
 </head>
 <body>
@@ -919,7 +894,8 @@ if (!store.get("uiV3", false)) { settings.theme = "ottoman"; store.set("settings
 // «داكن» و«حسب الجوال» أزيلا: يصيران عثمانياً
 // «سماء اليوم» هو المظهر الافتراضي الجديد (مرة واحدة لكل المستخدمين)
 if (!store.get("uiV4", false)) { settings.theme = "sky"; store.set("settings", settings); store.set("uiV4", true); }
-if (!["light", "ottoman", "sky"].includes(settings.theme)) { settings.theme = "sky"; store.set("settings", settings); }
+if (!store.get("uiV5", false)) { settings.theme = "ottoman"; store.set("settings", settings); store.set("uiV5", true); }
+if (!["light", "ottoman", "sky"].includes(settings.theme)) { settings.theme = "ottoman"; store.set("settings", settings); }
 function applyLook() {
   document.documentElement.style.fontSize = settings.fontPx + "px";
   const sysLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
