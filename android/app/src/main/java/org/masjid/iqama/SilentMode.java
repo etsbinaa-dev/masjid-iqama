@@ -415,6 +415,7 @@ final class SilentMode {
     }
 
     private static final long[] VERIFY_MS = {2000, 3000, 4000};
+    private static final Handler verifyHandler = new Handler(Looper.getMainLooper());
 
     private static void enforce(Context c, int attempt, StringBuilder dbg, Runnable done) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
@@ -459,7 +460,7 @@ final class SilentMode {
         }
         if (attempt < VERIFY_MS.length && !(attempt > 0 && restoredOk(c))) {
             final int next = attempt + 1;
-            handler.postDelayed(() -> {
+            verifyHandler.postDelayed(() -> {
                 if (restoredOk(c)) record(c, true, dbg, done);
                 else enforce(c, next, dbg, done);
             }, VERIFY_MS[attempt]);
