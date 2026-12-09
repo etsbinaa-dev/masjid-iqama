@@ -561,6 +561,31 @@
   :root[data-theme="ottoman"] .mtimes span { background:#0d1d31; }
   :root[data-theme="ottoman"] .dhikr, :root[data-theme="ottoman"] .kahfCard { border:1px solid rgba(43,179,166,.18); }
   :root[data-theme="ottoman"] select, :root[data-theme="ottoman"] .form input { background:#0d1d31; color:var(--text); border:1px solid rgba(43,179,166,.3); }
+  /* ===== سماء اليوم في كل الصفحات: نفس لون السماء وبطاقات زجاجية، فلا تنافر بين الرئيسية وباقي التطبيق ===== */
+  html.sky { --acc:#ffe39a; --onAcc:#0b1626; }
+  html.sky[data-sky="morning"], html.sky[data-sky="noon"], html.sky[data-sky="afternoon"] { --acc:#0c4a78; --onAcc:#ffffff; color-scheme:light; }
+  :root.sky[data-theme] { --bg:var(--s2); --card:var(--glass); --card2:var(--glass); --line:var(--glassLine); --hair:var(--glassLine);
+    --text:var(--ink); --muted:var(--ink2); --accent:var(--acc); --on-accent:var(--onAcc); --teal:var(--ink);
+    --head:transparent; --headText:var(--ink); --gold1:var(--acc); --gold2:var(--acc); --onGold:var(--onAcc); --navbg:var(--glass); }
+  :root.sky[data-theme] body, :root.sky[data-theme] :is(#adhkarView,#kahfView,#qiblaView,#tasbihView,#sheet) {
+    background:linear-gradient(180deg,var(--s1) 0%,var(--s2) 50%,var(--s3) 100%) fixed; color:var(--ink); }
+  :root.sky[data-theme] .adhkarHead { background:transparent; border-bottom-color:var(--glassLine); }
+  :root.sky[data-theme] .mrow .tag.on, :root.sky[data-theme] .qk button.on { color:var(--onAcc); }
+  :root.sky[data-theme] .ptr { background:var(--s1); }
+  :root.sky[data-theme] .band h1, :root.sky[data-theme] .pageTitle { color:var(--ink); text-shadow:none; }
+  :root.sky[data-theme] .bnav { background:var(--glass); border-top:1px solid var(--glassLine); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+  :root.sky[data-theme] .bnav button { color:var(--ink2); }
+  :root.sky[data-theme] .bnav button.on, :root.sky[data-theme] .bnav button.on .si, :root.sky[data-theme] .bnav button.on span { color:var(--ink); }
+  :root.sky[data-theme] .bnav button.on .ic { background:var(--glass); }
+  :root.sky[data-theme] :is(.mrow,.rowBtn,.pinRow,.dhikr,.kahfCard,.tiles button,.smart,.nearBtn) { border:1px solid var(--glassLine); }
+  :root.sky[data-theme] .tiles button .si, :root.sky[data-theme] .tiles button span, :root.sky[data-theme] .smart b, :root.sky[data-theme] .friBanner { color:var(--ink); }
+  :root.sky[data-theme] .mtimes span { background:var(--glass); }
+  :root.sky[data-theme] select, :root.sky[data-theme] .form input { background:var(--glass); color:var(--ink); border:1px solid var(--glassLine); }
+  :root.sky[data-theme] select option { background:var(--s2); color:var(--ink); }
+  :root.sky[data-theme] .ring { --rc:var(--acc); --rt:var(--glassLine); }
+  :root.sky[data-theme] .ring b { color:var(--ink); }
+  :root.sky[data-theme] #smartIc { background:var(--glass); }
+  :root.sky[data-theme] #smartIc .si { color:var(--ink); }
 </style>
 </head>
 <body>
