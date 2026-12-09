@@ -1670,6 +1670,7 @@ function renderAdmin() {
   $("adminBar").hidden = !admin || !n;
   $("adminBar").textContent = n === 1 ? "📥 اقتراح جديد للمراجعة" : n === 2 ? "📥 اقتراحان جديدان للمراجعة" : `📥 ${n} اقتراحات جديدة للمراجعة`;
   if (!$("sheet").hidden && sheetView === "review") renderReview();
+  syncDiag();
 }
 function openAdminView(view) {
   sheetView = view;
@@ -1902,7 +1903,7 @@ function renderPinForm() {
 }
 // زر المشرف مخفي عن المجرّبين: يظهر بالضغط 5 مرات على «حول التطبيق» (ويبقى ظاهراً للمشرف الداخل)
 let aboutTaps = 0;
-$("aboutTitle").onclick = () => { if (++aboutTaps >= 5) { store.set("adminUnlock", true); $("adminBtn").hidden = false; } };
+$("aboutTitle").onclick = () => { if (++aboutTaps >= 5) { store.set("adminUnlock", true); $("adminBtn").hidden = false; syncDiag(); } };
 
 // ---------- الخريطة (Leaflet، مضمّنة في التطبيق) ----------
 // طبقتان: خريطة الشوارع (CARTO من بيانات OpenStreetMap) وصور القمر الصناعي (Esri)، مع ذكر المصدر.
@@ -2700,7 +2701,8 @@ function syncPerm() {
   // لافتة الموقع في الرئيسية تكفي إن كان هو الناقص الوحيد
   $("permHome").hidden = ["dndBtn", "exactBtn", "notifBtn"].every(id => $(id).hidden) && ($("bgLocBtn2").hidden || !$("bgLocBtn").hidden);
 }
-function syncDiag() { $("diagBox").hidden = $("bgStat").hidden && $("silentStat").hidden && $("missStat").hidden; }
+// «تشخيص» لصاحب التطبيق فقط: المشرف المسجّل، أو من فتح قفل المشرف (5 ضغطات على العنوان في «حول التطبيق»)
+function syncDiag() { const owner = !!admin || store.get("adminUnlock", false); $("diagBox").hidden = !owner || ($("bgStat").hidden && $("silentStat").hidden && $("missStat").hidden); }
 $("adhkarRemind").checked = settings.adhkarRemind;
 $("adhkarRemind").onchange = e => { settings.adhkarRemind = e.target.checked; store.set("settings", settings); scheduleAdhkarReminders(); };
 $("fajrSoundSel").value = settings.fajrSound;
