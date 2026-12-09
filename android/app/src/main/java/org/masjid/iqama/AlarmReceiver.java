@@ -93,6 +93,13 @@ public class AlarmReceiver extends BroadcastReceiver {
             SilentMode.check(c, a, true, r -> pr.finish());
             return;
         }
+        // «فاتتك الجماعة؟»: فحص موقع واحد بعد إقامة أقرب مسجد بـ3 دقائق
+        if (a.optBoolean("miss", false)) {
+            if (LocationService.start(c, "miss", a)) return;
+            PendingResult pr = goAsync();
+            MissCheck.run(c, a, pr::finish);
+            return;
+        }
         if (a.optBoolean("check", false)) {
             if (LocationService.start(c, "check", a)) return;
             LocationCheck.run(c, a.optInt("slot"), goAsync());

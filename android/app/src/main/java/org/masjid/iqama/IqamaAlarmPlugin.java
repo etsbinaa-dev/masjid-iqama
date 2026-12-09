@@ -140,6 +140,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("widget2", true);
         r.put("silentV3", true);
         r.put("widget3", true);
+        r.put("miss", true);
         call.resolve(r);
     }
 

@@ -565,6 +565,9 @@
     <label for="notifyOn"><span class="lt">تفعيل التنبيه<small id="notifyStatus"></small></span>
       <input type="checkbox" id="notifyOn">
     </label>
+    <label for="missOn" id="missRow" hidden><span class="lt">فاتتك الجماعة؟<small>إن لم تكن في المسجد وقت الإقامة، يدلّك بإشعار على مسجد قريب يقيم بعد قليل</small></span>
+      <input type="checkbox" id="missOn">
+    </label>
     <div class="grp" id="notifyOpts">
       <label for="allMin">قبل الإقامة
         <select id="allMin"></select>
@@ -814,6 +817,7 @@ if (!settings.silentMin15) { if (settings.silentMin === 10) settings.silentMin =
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
 if (settings.widgetAlpha === undefined) settings.widgetAlpha = 0;
+if (settings.missOn === undefined) settings.missOn = true;
 // شريط الزخرفة مطفأ افتراضياً (يأخذ سطراً من ودجت ضيق)، ويمكن تشغيله من الإعدادات
 if (!settings.widgetBand2) { settings.widgetBand = false; settings.widgetBand2 = true; store.set("settings", settings); }
 settings.travel = "auto";   // لا إعداد للسفر: خارج نواكشوط تتوقف التنبيهات وحدها
@@ -2307,6 +2311,46 @@ function buildSilentPlan() {
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
 let silentSupported = false, silentLogOk = false, silentV3 = false;
+// «فاتتك الجماعة؟» والتطبيق مغلق (النظام الداخلي 25): لكل صلاة في الأسبوع، بعد إقامة كل مسجد بـ3 دقائق
+// فحص موقع واحد؛ نرسل معه أقرب المساجد، ولكل مسجد المساجد القريبة منه التي تقيم بعده بـ3 إلى 30 دقيقة
+let missOk = false;
+const MISS_FIRE = 3;
+function buildMissPlan() {
+  if (!missOk || !settings.missOn) return [];
+  const pool = allMosques().filter(hasPos);
+  if (here) pool.sort((a, b) => distKm(here, a) - distKm(here, b));
+  const P = pool.slice(0, 25), g = P.map(m => [+m.lat.toFixed(5), +m.lng.toFixed(5)]);
+  const groups = new Map(), now = new Date(), toMin = v => { const [h, mi] = v.split(":").map(Number); return h * 60 + mi; };
+  for (let k = 0; k < 7; k++) {
+    const day = new Date(now); day.setDate(now.getDate() + k);
+    const wd = day.getDay() + 1, fri = day.getDay() === 5;
+    for (let i = 0; i < 5; i++) {
+      const jum = i === 1 && fri, name = jum ? "الجمعة" : PRAYER_LABELS[i];
+      const T = P.map(m => {
+        if (jum) return !m.jumApprox && validTime(m.jumuah) ? toMin(m.jumuah) : null;
+        const p = m.prayers[i];
+        if (!p || p.approx) return null;
+        const v = i === 3 ? maghribOn(m, day) : p.iqama;
+        return validTime(v) ? toMin(v) : null;
+      });
+      P.forEach((o, oi) => {
+        if (T[oi] === null) return;
+        const fire = T[oi] + MISS_FIRE, c = [];
+        P.forEach((m, mi) => {
+          if (mi === oi || T[mi] === null) return;
+          const left = T[mi] - fire;
+          if (left >= MISS_MIN && left <= MISS_MAX && distKm(o, m) <= MISS_KM) c.push([mosqueLabel(m), g[mi][0], g[mi][1], left]);
+        });
+        if (!c.length) return;
+        const f = fire % 1440, key = wd + "|" + f + "|" + name;
+        if (!groups.has(key)) groups.set(key, { wd, f, name, gr: [] });
+        groups.get(key).gr.push({ o: oi, c: c.slice(0, 6) });
+      });
+    }
+  }
+  return [...groups.values()].slice(0, 250).map((x, n) => ({ id: 4000 + n, miss: true, hour: Math.floor(x.f / 60), minute: x.f % 60,
+    weekday: x.wd, prayer: x.name, g, groups: x.gr }));
+}
 // هل الجوال صامت الآن منّا؟ آخر فحص أصمته ولم يُسجَّل إرجاع بعد (وحدّ أقصى 40 دقيقة احتياطاً)
 let silentNow = false;
 async function refreshSilentNow() {
@@ -2397,7 +2441,7 @@ async function scheduleAll() {
   try {
     await cleanupOld();
     if (!settings.on) {
-      const sp = buildSilentPlan();
+      const sp = buildSilentPlan().concat(buildMissPlan());
       if (sp.length) await Alarm.schedule({ alarms: sp, variants: [] }); else await Alarm.cancelAll();
       $("notifyStatus").textContent = "متوقف";
       $("settingsSummary").textContent = "الإعدادات (التنبيه متوقف)";
@@ -2410,7 +2454,7 @@ async function scheduleAll() {
     await ensureFajrAdhan();
     // في السفر: تنبيهات أقرب مسجد مسجّل لكن «متوقفة» (off)، فلا ترنّ حتى يرى الفحص قبل الصلاة أنك رجعت قرب مساجدك
     const alarms = currentWhy === "travel" ? travelPausedAlarms() : buildAlarms(), plan = buildAutoPlan(alarms);
-    await Alarm.schedule({ alarms: alarms.concat(plan.checks, buildSilentPlan()), variants: plan.variants });
+    await Alarm.schedule({ alarms: alarms.concat(plan.checks, buildSilentPlan(), buildMissPlan()), variants: plan.variants });
     refreshBgLoc();
     try { await scheduleAdhkarReminders(); } catch {}
     if (currentWhy === "travel") {
@@ -2490,6 +2534,7 @@ if (Alarm) Alarm.features().then(f => {
   silentSupported = !!(f && f.silent && f.silentV2);
   silentLogOk = !!(f && f.silentLog);
   silentV3 = !!(f && f.silentV3);
+  missOk = !!(f && f.miss); $("missRow").hidden = !missOk;
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
   widgetOk = !!(f && f.widget); syncWidget();
   widgetAct = !!(f && f.widget2); checkWidgetAction();
@@ -2498,9 +2543,11 @@ if (Alarm) Alarm.features().then(f => {
   $("silentBox").hidden = !silentSupported;
   if (silentSupported) { refreshSilentUi(); refreshSilentNow(); }
   // الصامت يحتاج فحوصه في الجدول، والودجت يحتاج أوقات المساجد مع كل موضع: نعيد الضبط مرة
-  if ((silentSupported && settings.silentOn) || widgetOk) scheduleAll();
+  if ((silentSupported && settings.silentOn) || widgetOk || (missOk && settings.missOn)) scheduleAll();
 }).catch(() => {});
 $("silentOn").checked = settings.silentOn;
+$("missOn").checked = settings.missOn;
+$("missOn").onchange = e => { settings.missOn = e.target.checked; store.set("settings", settings); scheduleAll(); };
 // إعدادات الودجت: تُرسل معه فيتغيّر على الشاشة فوراً
 $("widgetAlpha").value = String(settings.widgetAlpha);
 $("widgetBand").checked = settings.widgetBand;
