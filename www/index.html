@@ -796,7 +796,7 @@
       </select>
     </label>
 
-    <button class="rowBtn" id="screenBtn"><span>🕌 وضع شاشة المسجد<small style="display:block;font-size:.78rem;color:var(--muted)">الساعة والأوقات بشاشة كاملة، تبقى مضاءة</small></span><span class="val">افتح ‹</span></button>
+    <button class="rowBtn" id="screenBtn" hidden><span>🕌 وضع شاشة المسجد<small style="display:block;font-size:.78rem;color:var(--muted)">الساعة والأوقات بشاشة كاملة، تبقى مضاءة</small></span><span class="val">افتح ‹</span></button>
 
     <div class="grpTitle" id="aboutTitle">حول التطبيق</div>
     <button class="rowBtn" id="shareApp"><span>📤 شارك التطبيق</span><span class="val">واتساب ‹</span></button>
@@ -3380,7 +3380,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) scrW
 $("screenBtn").onclick = openScreen;
 $("scrClose").onclick = () => history.back();
 $("screenView").onclick = e => { if (e.target.id !== "scrClose") scrPoke(); };
-$("list").addEventListener("click", e => { if (e.target.closest(".archW")) openScreen(); });
+// مؤجّل بطلب صاحب التطبيق: لا يُفتح من الباب ولا من الإعدادات حتى يُطلب
+// $("list").addEventListener("click", e => { if (e.target.closest(".archW")) openScreen(); });
 const pad2 = n => String(n).padStart(2, "0");
 function scrCount(ms) {
   const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
