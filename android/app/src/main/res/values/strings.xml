@@ -6,6 +6,8 @@
     <string name="custom_url_scheme">org.masjid.iqama</string>
     <string name="widget_label">أوقات الإقامة</string>
     <string name="widget_desc">الصلاة القادمة ووقت إقامتها في مسجدك</string>
+    <string name="widget_arch_label">باب المسجد</string>
+    <string name="widget_arch_desc">قوس فيه سماء اللحظة والإقامة القادمة</string>
     <string name="widget_next_label">الإقامة القادمة</string>
     <string name="widget_next_desc">ودجت صغير: الإقامة القادمة والعدّ التنازلي</string>
     <string name="widget_silent_label">الصامت في المسجد</string>

@@ -144,8 +144,9 @@ public class PrayerWidget extends AppWidgetProvider {
             int[] nIds = m.getAppWidgetIds(new ComponentName(c, NextWidget.class));
             int[] sIds = m.getAppWidgetIds(new ComponentName(c, SilentWidget.class));
             int[] aIds = m.getAppWidgetIds(new ComponentName(c, AdhkarWidget.class));
+            int[] bIds = m.getAppWidgetIds(new ComponentName(c, ArchWidget.class));
             if (ids == null) ids = new int[0];
-            if (ids.length + len(nIds) + len(sIds) + len(aIds) == 0) return;
+            if (ids.length + len(nIds) + len(sIds) + len(aIds) + len(bIds) == 0) return;
             long now = System.currentTimeMillis();
             JSONObject main = load(c, "main"), w = pick(c, main);
             long nextAt = -1;
@@ -249,6 +250,7 @@ public class PrayerWidget extends AppWidgetProvider {
             drawNext(c, m, nIds, next, nextAt, now, alpha0);
             drawSilent(c, m, sIds, now, alpha0);
             drawAdhkar(c, m, aIds, w, now, alpha0);
+            ArchDraw.draw(c, m, bIds, main, w, now);
             // التحديث القادم: كل دقيقة للعدّ (منبّه غير موقظ: لا يعمل والشاشة مطفأة)، أو بعد ساعة إن لم توجد بيانات
             long at = nextAt > 0 ? Math.min(nextAt + 1_000L, (now / 60_000L + 1) * 60_000L + 1_000L) : now + 3_600_000L;
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
@@ -371,6 +373,10 @@ public class PrayerWidget extends AppWidgetProvider {
         }
     }
 
+    static String hhmmOf(long t) { return hhmm(t); }
+    static String arDurationOf(int total) { return arDuration(total); }
+    static PendingIntent openAppOf(Context c, int req) { return openApp(c, req, null); }
+
     private static String hhmm(long t) {
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(t);
@@ -427,7 +433,7 @@ public class PrayerWidget extends AppWidgetProvider {
         return x == null || b == null ? "" : x.optString(b, "");
     }
 
-    private static String adhanOf(JSONObject main, String dayKey, int i) {
+    static String adhanOf(JSONObject main, String dayKey, int i) {
         if (main == null || dayKey == null) return "";
         JSONObject a = main.optJSONObject("adhan");
         JSONArray l = a == null ? null : a.optJSONArray(dayKey);
@@ -482,11 +488,11 @@ public class PrayerWidget extends AppWidgetProvider {
         return a;
     }
 
-    private static String key(Calendar d) {
+    static String key(Calendar d) {
         return String.format(Locale.US, "%04d-%02d-%02d", d.get(Calendar.YEAR), d.get(Calendar.MONTH) + 1, d.get(Calendar.DAY_OF_MONTH));
     }
 
-    private static long at(Calendar day, String hhmm) {
+    static long at(Calendar day, String hhmm) {
         try {
             String[] t = hhmm.split(":");
             Calendar cal = (Calendar) day.clone();
@@ -511,7 +517,7 @@ public class PrayerWidget extends AppWidgetProvider {
         }
     }
 
-    private static String fmt12(String hhmm) {
+    static String fmt12(String hhmm) {
         try {
             String[] t = hhmm.split(":");
             int h = Integer.parseInt(t[0]);

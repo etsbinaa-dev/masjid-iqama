@@ -594,6 +594,9 @@
   .archW .in .t small { font-family:"Noto Kufi Arabic",sans-serif; font-size:1.1rem; font-weight:400; letter-spacing:0; margin-left:6px; }
   .archW .in .c { font-size:.95rem; font-weight:700; margin-top:5px; padding:0 12px; }
   .archW .in .c span { font-weight:400; color:var(--ai2); }
+  .archW.sil .fr { stroke:rgba(94,214,196,.55); }
+  .archW.sil .pg { stroke:#7fe6d6; }
+  .archW .silT { display:inline-block; font-weight:700; color:var(--ai); background:rgba(43,179,166,.28); border:1px solid rgba(94,214,196,.5); border-radius:999px; padding:2px 12px; }
   /* ---------- وضع شاشة المسجد ---------- */
   #screenView { position:fixed; inset:0; z-index:40; background:radial-gradient(120% 80% at 50% 0%, #10264a 0%, #081428 55%, #050d1c 100%); color:#f3ead2;
                 padding:calc(env(safe-area-inset-top,0px) + 2vmin) 3vmin calc(env(safe-area-inset-bottom,0px) + 2vmin); overflow:hidden; }
@@ -1098,7 +1101,7 @@ function render() {
   const now = new Date();
   $("name").textContent = cfg.mosqueName;
   // يظهر فقط والجوال صامت فعلاً في المسجد (من نتيجة آخر فحص)، لا كتذكير دائم بأن الميزة مفعّلة
-  $("note").textContent = silentNow && !cfg.travel ? "🔕 الجوال صامت الآن في المسجد · يرجع الصوت وحده بعد المدة" : "";
+  $("note").textContent = silentNow && !cfg.travel && document.documentElement.classList.contains("sky") ? "🔕 الجوال صامت الآن في المسجد · يرجع الصوت وحده بعد المدة" : "";
   const greg = now.toLocaleDateString("ar-u-nu-latn", { weekday: "long", day: "numeric", month: "long" });
   let hijri = "";
   try {
@@ -1139,9 +1142,11 @@ function render() {
       // «باب المسجد نافذة على السماء»: قوس فيه سماء هذه اللحظة، وإطاره الذهبي يمتلئ كلما اقتربت الإقامة
       const adh = adhanOf(p, i), o = skyOrb(now), ph = skyPhase(now);
       const stars = ph === "night" || ph === "dusk" ? [[38,30],[62,24],[55,44],[72,38],[28,42],[46,20],[80,30]].map(([x, y]) => `<i class="st" style="left:${x}%;top:${y}%"></i>`).join("") : "";
-      return `<div class="archW" data-sky="${ph}"><div class="sk">${stars}</div><i class="orb ${o.kind}" style="left:${o.x}%;top:${o.y}%"></i>
-        <svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true"><path class="fr" d="${ARCH_LINE}"/><path class="pg" d="${ARCH_LINE}" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
-        <div class="in"><div class="l">${ap ? "الإقامة التقريبية القادمة" : "الإقامة القادمة"}</div><div class="n">${p.name}</div>
+      // الجوال صامت الآن في المسجد: يُكتب ذلك في الباب نفسه ويتوهّج إطاره
+      const sil = silentNow && !cfg.travel;
+      return `<div class="archW${sil ? " sil" : ""}" data-sky="${ph}"><div class="sk">${stars}</div><i class="orb ${o.kind}" style="left:${o.x}%;top:${o.y}%"></i>
+        <svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true"><path class="fr" d="${ARCH_LINE}"/><path class="pg" d="${ARCH_LINE}" pathLength="100" stroke-dasharray="${pct} 1000"/></svg>
+        <div class="in"><div class="l">${sil ? `<b class="silT">🔕 أنت في المسجد</b>` : ap ? "الإقامة التقريبية القادمة" : "الإقامة القادمة"}</div><div class="n">${p.name}</div>
         <div class="t">${ap}${hm}<small>${ampm}</small></div>
         <div class="c">${arDuration(mins)}${adh ? `<span> · الأذان ${fmt12(adh)}</span>` : ""}</div></div></div>`;
     }
@@ -1512,7 +1517,7 @@ function findMissed(now = new Date()) {
 const ymdKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 // full: للمسجد المعروض نضيف التاريخ الهجري واسم اليوم ووقت الأذان (واحد للمدينة، فلا نكرره مع كل مسجد)
 function widgetData(c, name, full = false) {
-  const days = {}, hijri = {}, adhan = {}, now = new Date();
+  const days = {}, hijri = {}, adhan = {}, sun = {}, now = new Date();
   for (let k = 0; k < 8; k++) {
     const d = new Date(now); d.setDate(now.getDate() + k);
     const key = ymdKey(d);
@@ -1527,10 +1532,12 @@ function widgetData(c, name, full = false) {
     } catch {}
     if (typeof c.lat === "number" && !c.travel) {
       const t = prayerTimesFor(d, c.lat, c.lng);
+      // الشروق والغروب بالدقائق: لسماء ودجت «باب المسجد» وموضع الشمس أو القمر
+      if (t && t.sunrise !== null && t.maghrib !== null) sun[key] = [Math.round(t.sunrise), Math.round(t.maghrib)];
       adhan[key] = PKEYS.map((pk, i) => c.prayers[i] && c.prayers[i].adhan || (t && t[pk] !== null ? hhmm(t[pk]) : ""));
     }
   }
-  return full ? { name, days, hijri, adhan, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, hnum: 0 } } : { name, days };
+  return full ? { name, days, hijri, adhan, sun, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, hnum: 0 } } : { name, days };
 }
 let widgetOk = false, widgetSent = "", widgetAct = false;
 // زر القبلة في الودجت يفتح التطبيق ويترك طلباً نقرؤه هنا
@@ -3426,7 +3433,7 @@ function renderScreen() {
     const stars = ph === "night" || ph === "dusk" ? [[30,34],[62,24],[55,46],[74,40],[22,48],[44,20],[82,32],[38,56],[66,58]].map(([x, y]) => `<i class="st" style="left:${x}%;top:${y}%"></i>`).join("") : "";
     const a = $("scrArch"); a.dataset.sky = ph;
     a.innerHTML = `<div class="sk">${stars}</div><i class="orb ${o.kind}" style="left:${o.x}%;top:${o.y}%"></i>
-      <svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true"><path class="fr" d="${ARCH_LINE}"/><path class="pg" d="${ARCH_LINE}" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
+      <svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true"><path class="fr" d="${ARCH_LINE}"/><path class="pg" d="${ARCH_LINE}" pathLength="100" stroke-dasharray="${pct} 1000"/></svg>
       <div class="in">${liveI !== -1
         ? `<div class="live">أقيمت صلاة ${list[liveI].name}<small>استووا واعتدلوا · أغلقوا الجوالات</small></div>`
         : `<div class="clk" id="scrClk"></div><div class="dt"><b>${greg}</b>${hijri ? `<br>${hijri}` : ""}</div>`}</div>`;
