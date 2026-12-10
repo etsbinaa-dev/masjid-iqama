@@ -594,6 +594,47 @@
   .archW .in .t small { font-family:"Noto Kufi Arabic",sans-serif; font-size:1.1rem; font-weight:400; letter-spacing:0; margin-left:6px; }
   .archW .in .c { font-size:.95rem; font-weight:700; margin-top:5px; padding:0 12px; }
   .archW .in .c span { font-weight:400; color:var(--ai2); }
+  /* ---------- وضع شاشة المسجد ---------- */
+  #screenView { position:fixed; inset:0; z-index:40; background:radial-gradient(120% 80% at 50% 0%, #10264a 0%, #081428 55%, #050d1c 100%); color:#f3ead2;
+                padding:calc(env(safe-area-inset-top,0px) + 2vmin) 3vmin calc(env(safe-area-inset-bottom,0px) + 2vmin); overflow:hidden; }
+  #screenView[hidden] { display:none; }
+  #scrClose { position:absolute; top:calc(env(safe-area-inset-top,0px) + 8px); left:10px; z-index:3; width:38px; height:38px; border-radius:50%;
+              border:1px solid rgba(217,178,90,.3); background:rgba(0,0,0,.25); color:rgba(243,234,210,.75); font-size:1.1rem; transition:opacity .6s; }
+  #screenView.idle #scrClose { opacity:0; }
+  .scr { height:100%; display:flex; flex-direction:column; gap:2.2vmin; }
+  .scrMosque { text-align:center; font-family:"Amiri",serif; font-weight:700; color:#d9b25a; font-size:clamp(1.2rem, 5.2vmin, 2.6rem); line-height:1.2; padding:0 44px; }
+  .scrArch { flex:1 1 52%; min-height:0; margin:0 2vmin; }
+  .scrArch .in { top:26%; bottom:5%; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.6vmin; }
+  .scrArch .clk { font-family:Roboto,"Segoe UI",system-ui,sans-serif; font-weight:300; font-size:min(21vmin, 17vh); line-height:.95; letter-spacing:-.02em; direction:ltr; white-space:nowrap; }
+  .scrArch .clk .sec { font-size:.3em; opacity:.7; letter-spacing:0; margin-left:.12em; }
+  .scrArch .clk .ap { font-family:"Noto Kufi Arabic",sans-serif; font-size:.22em; font-weight:400; margin-left:.25em; }
+  .scrArch .dt { font-size:clamp(.85rem, 3.4vmin, 1.6rem); color:var(--ai2); text-align:center; line-height:1.5; }
+  .scrArch .dt b { color:var(--ai); font-weight:700; }
+  .scrArch .live { font-family:"Amiri",serif; font-weight:700; font-size:min(12vmin, 9vh); line-height:1.2; text-align:center; }
+  .scrArch .live small { display:block; font-family:"Noto Kufi Arabic",sans-serif; font-weight:400; font-size:.32em; color:var(--ai2); }
+  .scrSide { flex:0 0 auto; display:flex; flex-direction:column; gap:1.8vmin; }
+  .scrNext { text-align:center; border:1px solid rgba(217,178,90,.35); border-radius:2.5vmin; padding:1.4vmin 2vmin; background:rgba(217,178,90,.07); }
+  .scrNext .l { font-size:clamp(.85rem, 3.4vmin, 1.5rem); color:rgba(243,234,210,.8); }
+  .scrNext .l b { color:#ffe39a; }
+  .scrNext .cd { font-family:Roboto,"Segoe UI",system-ui,sans-serif; font-size:clamp(1.8rem, 9vmin, 5rem); font-weight:400; color:#ffe39a; direction:ltr; line-height:1.1; font-variant-numeric:tabular-nums; }
+  .scrTbl { display:grid; grid-template-columns:1.2fr 1fr 1fr; border-radius:2.5vmin; overflow:hidden; background:rgba(255,255,255,.04); }
+  .scrTbl > div { display:contents; }
+  .scrTbl span { padding:1.25vmin 1.5vmin; text-align:center; font-size:clamp(1rem, 4.4vmin, 2.2rem); border-top:1px solid rgba(255,255,255,.06);
+                 font-family:Roboto,"Segoe UI",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+  .scrTbl span:first-child { font-family:"Amiri",serif; font-weight:700; text-align:start; padding-inline-start:3vmin; }
+  .scrTbl span small { font-family:"Noto Kufi Arabic",sans-serif; font-size:.5em; opacity:.7; margin-right:.2em; }
+  .scrTbl .h span { font-family:"Noto Kufi Arabic",sans-serif !important; font-weight:400 !important; font-size:clamp(.75rem, 3vmin, 1.3rem); color:#d9b25a; border-top:none; }
+  .scrTbl .sr span { font-size:clamp(.8rem, 3.4vmin, 1.6rem); color:rgba(243,234,210,.55); padding-top:.6vmin; padding-bottom:.6vmin; }
+  .scrTbl .past span { color:rgba(243,234,210,.45); }
+  .scrTbl .nx span { background:#d9b862; color:#1a1405; font-weight:700; }
+  .scrTbl .nx span:first-child { font-weight:700; }
+  @media (orientation:landscape) {
+    .scr { display:grid; grid-template-columns:1fr 1.15fr; grid-template-rows:auto 1fr; column-gap:4vmin; row-gap:1.5vmin; }
+    .scrMosque { grid-column:1; grid-row:1; }
+    .scrArch { grid-column:1; grid-row:2; margin:0; }
+    .scrSide { grid-column:2; grid-row:1 / span 2; justify-content:center; padding-top:40px; }
+    .scrArch .clk { font-size:min(17vmin, 22vw); }
+  }
 </style>
 </head>
 <body>
@@ -755,6 +796,8 @@
       </select>
     </label>
 
+    <button class="rowBtn" id="screenBtn"><span>🕌 وضع شاشة المسجد<small style="display:block;font-size:.78rem;color:var(--muted)">الساعة والأوقات بشاشة كاملة، تبقى مضاءة</small></span><span class="val">افتح ‹</span></button>
+
     <div class="grpTitle" id="aboutTitle">حول التطبيق</div>
     <button class="rowBtn" id="shareApp"><span>📤 شارك التطبيق</span><span class="val">واتساب ‹</span></button>
     <button class="rowBtn" id="checkUpdBtn"><span id="verText">النسخة</span><span class="val">البحث عن تحديث ‹</span></button>
@@ -829,6 +872,17 @@
   </div>
 </div>
 
+<div id="screenView" hidden>
+  <button id="scrClose" aria-label="إغلاق">✕</button>
+  <div class="scr">
+    <div class="scrMosque" id="scrMosque"></div>
+    <div class="archW scrArch" id="scrArch"></div>
+    <div class="scrSide">
+      <div class="scrNext" id="scrNext"></div>
+      <div class="scrTbl" id="scrTbl"></div>
+    </div>
+  </div>
+</div>
 <div id="qiblaView" hidden>
   <div class="adhkarHead">
     <button class="backBtn" id="qiblaBack"><svg class="si" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>رجوع</button>
@@ -3126,8 +3180,8 @@ document.querySelectorAll(".adhkarBtn[data-sec]").forEach(b => { b.onclick = () 
 $("adhkarBack").onclick = () => history.back();
 // زر الرجوع في الجوال يغلق صفحة الأذكار بدل إغلاق التطبيق
 window.addEventListener("popstate", () => {
-  const overlay = !$("adhkarView").hidden || !$("sheet").hidden || !$("kahfView").hidden || !$("tasbihView").hidden || !$("qiblaView").hidden;
-  closeAdhkar(); closeSheet(); closeKahf(); closeTasbih(); closeQibla();
+  const overlay = !$("adhkarView").hidden || !$("sheet").hidden || !$("kahfView").hidden || !$("tasbihView").hidden || !$("qiblaView").hidden || !$("screenView").hidden;
+  closeAdhkar(); closeSheet(); closeKahf(); closeTasbih(); closeQibla(); closeScreen();
   if (!overlay && tab !== "home") showTab("home", false);
   else if (tab === "adhkar") renderAdhkarTiles();
   else if (tab === "home") updateSmart();
@@ -3298,6 +3352,105 @@ function closeQibla() {
 }
 $("qiblaBtn").onclick = openQibla;
 $("qiblaBack").onclick = () => history.back();
+// ---------- وضع شاشة المسجد ----------
+// شاشة كاملة كلوحة المسجد: الباب وفيه سماء اللحظة والساعة، ثم العدّ التنازلي وجدول الأذان والإقامة
+let scrTimer = null, scrWake = null, scrIdle = null, scrKey = "";
+const SCR_LIVE = 10;   // دقائق «الصلاة قائمة» بعد وقت الإقامة
+function scrWakeOn() {
+  try { if (navigator.wakeLock && !$("screenView").hidden) navigator.wakeLock.request("screen").then(l => { scrWake = l; }).catch(() => {}); } catch {}
+}
+function scrPoke() {
+  $("screenView").classList.remove("idle"); clearTimeout(scrIdle);
+  scrIdle = setTimeout(() => $("screenView").classList.add("idle"), 4000);
+}
+function openScreen() {
+  $("screenView").hidden = false; scrKey = "";
+  try { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen).call(d).catch?.(() => {}); } catch {}
+  scrWakeOn(); scrPoke(); renderScreen();
+  clearInterval(scrTimer); scrTimer = setInterval(renderScreen, 1000);
+  history.pushState({ screen: true }, "");
+}
+function closeScreen() {
+  if ($("screenView").hidden) return;
+  $("screenView").hidden = true; clearInterval(scrTimer); clearTimeout(scrIdle);
+  try { if (scrWake) scrWake.release(); } catch {} scrWake = null;
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) scrWakeOn(); });
+$("screenBtn").onclick = openScreen;
+$("scrClose").onclick = () => history.back();
+$("screenView").onclick = e => { if (e.target.id !== "scrClose") scrPoke(); };
+$("list").addEventListener("click", e => { if (e.target.closest(".archW")) openScreen(); });
+const pad2 = n => String(n).padStart(2, "0");
+function scrCount(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h}:${pad2(m)}:${pad2(s % 60)}` : `${pad2(m)}:${pad2(s % 60)}`;
+}
+function renderScreen() {
+  const now = new Date();
+  // بعد العشاء بربع ساعة: نعرض أوقات الغد
+  const today = todayPrayers(now), lastT = toDate(today[today.length - 1].iqama, now);
+  const late = now - lastT > 15 * 60000;
+  const day = new Date(now); if (late) day.setDate(now.getDate() + 1);
+  const list = late ? todayPrayers(day) : today;
+  const calc = !cfg.travel && typeof cfg.lat === "number" ? prayerTimesFor(day, cfg.lat, cfg.lng) : null;
+  const adhanOf = (p, i) => p.adhan || (calc && calc[PKEYS[i]] !== null ? hhmm(calc[PKEYS[i]]) : null);
+  const sunrise = cfg.sunrise || (calc && calc.sunrise !== null ? hhmm(calc.sunrise) : null);
+  const iq = list.map(p => toDate(p.iqama, day));
+  const az = list.map((p, i) => { const a = adhanOf(p, i); return a ? toDate(a, day) : null; });
+  // الحالة: صلاة قائمة الآن، أو القادمة (وقبلها الأذان)
+  const liveI = iq.findIndex(t => now >= t && now - t < SCR_LIVE * 60000);
+  let nI = iq.findIndex(t => t > now);
+  const nT = nI === -1 ? null : iq[nI];
+  // الساعة
+  let h = now.getHours(); const ap = h < 12 ? "ص" : "م"; h = h % 12 || 12;
+  const clk = `${h}:${pad2(now.getMinutes())}<span class="sec">${pad2(now.getSeconds())}</span><span class="ap">${ap}</span>`;
+  const greg = now.toLocaleDateString("ar-u-nu-latn", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  let hijri = "";
+  try { hijri = new Date(now.getTime() + (settings.hijriAdj || 0) * 86400000).toLocaleDateString("ar-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" }); } catch {}
+  // الجزء الثابت (الباب والجدول) يُرسم عند تغيّر الدقيقة أو الحالة فقط
+  const key = [now.getHours(), now.getMinutes(), liveI, nI, late, cfg.mosqueName].join("|");
+  if (key !== scrKey) {
+    scrKey = key;
+    $("scrMosque").textContent = cfg.mosqueName || "";
+    const ph = skyPhase(now), o = skyOrb(now);
+    // الإطار الذهبي يمتلئ من الإقامة السابقة إلى القادمة
+    let pct = 100;
+    if (liveI === -1) {
+      const nx = findNext(now), prevI = nx.index > 0 ? nx.index - 1 : -1;
+      let prev = prevI >= 0 ? toDate(today[prevI].iqama, now) : null;
+      if (!prev) { const y = new Date(now); if (nx.index === 0) y.setDate(now.getDate() - 1); const yl = todayPrayers(y); prev = toDate(yl[yl.length - 1].iqama, y); }
+      pct = Math.max(2, Math.min(100, Math.round((now - prev) / Math.max(1, nx.time - prev) * 100)));
+    }
+    const stars = ph === "night" || ph === "dusk" ? [[30,34],[62,24],[55,46],[74,40],[22,48],[44,20],[82,32],[38,56],[66,58]].map(([x, y]) => `<i class="st" style="left:${x}%;top:${y}%"></i>`).join("") : "";
+    const a = $("scrArch"); a.dataset.sky = ph;
+    a.innerHTML = `<div class="sk">${stars}</div><i class="orb ${o.kind}" style="left:${o.x}%;top:${o.y}%"></i>
+      <svg viewBox="0 0 200 200" preserveAspectRatio="none" aria-hidden="true"><path class="fr" d="${ARCH_LINE}"/><path class="pg" d="${ARCH_LINE}" pathLength="100" stroke-dasharray="${pct} 100"/></svg>
+      <div class="in">${liveI !== -1
+        ? `<div class="live">أقيمت صلاة ${list[liveI].name}<small>استووا واعتدلوا · أغلقوا الجوالات</small></div>`
+        : `<div class="clk" id="scrClk"></div><div class="dt"><b>${greg}</b>${hijri ? `<br>${hijri}` : ""}</div>`}</div>`;
+    const rows = list.map((p, i) => {
+      const cls = i === (liveI !== -1 ? liveI : nI) ? "nx" : !late && iq[i] < now ? "past" : "";
+      const t = v => { if (!v) return "—"; const [x, y] = fmt12(v).split(" "); return `${x}<small>${y}</small>`; };
+      const r = `<div class="${cls}"><span>${p.name}</span><span>${t(adhanOf(p, i))}</span><span>${cfg.travel || p.approx ? "~" : ""}${t(p.iqama)}</span></div>`;
+      return i === 0 && sunrise ? r + `<div class="sr"><span>الشروق</span><span>${t(sunrise)}</span><span></span></div>` : r;
+    }).join("");
+    $("scrTbl").innerHTML = `<div class="h"><span>الصلاة</span><span>الأذان</span><span>الإقامة</span></div>` + rows;
+  }
+  const c = $("scrClk"); if (c) c.innerHTML = clk;
+  // سطر العدّ التنازلي: إلى الأذان، ثم بين الأذان والإقامة إلى الإقامة
+  let nxt;
+  if (liveI !== -1) nxt = `<div class="l">الصلاة قائمة</div><div class="cd">${h}:${pad2(now.getMinutes())}</div>`;
+  else {
+    const tgtDay = nT ? null : (() => { const t = new Date(day); t.setDate(day.getDate() + 1); return t; })();
+    const P = nT ? list[nI] : todayPrayers(tgtDay)[0], T = nT || toDate(P.iqama, tgtDay);
+    const A = nT ? az[nI] : null;
+    nxt = A && now < A
+      ? `<div class="l">متبقٍّ لأذان <b>${P.name}</b></div><div class="cd">${scrCount(A - now)}</div>`
+      : `<div class="l">متبقٍّ لإقامة <b>${P.name}</b></div><div class="cd">${scrCount(T - now)}</div>`;
+  }
+  $("scrNext").innerHTML = nxt;
+}
 
 async function openKahf() {
   if (!kahf) { try { kahf = await (await fetch("kahf.json")).json(); } catch { return; } }
