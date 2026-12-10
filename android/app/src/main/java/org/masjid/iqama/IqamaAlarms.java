@@ -106,6 +106,18 @@ public final class IqamaAlarms {
         }
     }
 
+    /** يلغي تنبيهاً غير محفوظ في القائمة (مثل فحوص الصامت التي يجدولها التخطيط). */
+    static void cancelAlarm(Context c, int id) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        try {
+            JSONObject a = new JSONObject();
+            a.put("id", id);
+            am.cancel(pendingIntent(c, a));
+        } catch (Exception ignored) {
+        }
+    }
+
     static long nextTime(int hour, int minute, int weekday, long now) {
         Calendar cal = Calendar.getInstance();
         cal.set(Calendar.HOUR_OF_DAY, hour);
@@ -134,10 +146,12 @@ public final class IqamaAlarms {
         long best = -1;
         for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);
-            if (a == null || !a.optBoolean("silent", false)) continue;
+            if (a == null || !(a.optBoolean("silent", false) || a.optBoolean("silentPlan", false))) continue;
             long t = nextTime(a.optInt("hour"), a.optInt("minute"), a.optInt("weekday", 0), now);
             if (best < 0 || t < best) best = t;
         }
+        long dyn = SilentPlan.nextDyn(c, now);
+        if (dyn > 0 && (best < 0 || dyn < best)) best = dyn;
         return best;
     }
 

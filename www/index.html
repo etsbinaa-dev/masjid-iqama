@@ -2533,8 +2533,50 @@ function buildAutoPlan(alarms) {
 // يحمل كلٌّ منها مواقع المساجد التي تقام فيها الصلاة في ذلك الوقت؛ إن كان الجوال داخل أحدها يصمت silentMin دقيقة
 // (والفحص التالي لا يغيّر شيئاً لأن الجوال صامت أصلاً). نأخذ أقرب 80 مسجداً لآخر موقع (تتجدد كلما فُتح التطبيق).
 const SILENT_OFFSETS = [-1, 2, 5, 8, 12];
+// النظام الداخلي 35 فأحدث (silentV4): الصامت يتبع الموقع. نرسل جدولاً صغيراً لكل المساجد (المكان وأوقات الإقامة)،
+// ومعه «فحوص تخطيط» قبل كل صلاة: يأخذ الجوال موقعه ويجدول فحوص الصامت عند إقامات المساجد القريبة منه فقط.
+// صف الجدول: [lat, lng, fajr, dhuhr, asr, isha, jumuah, maghrib الأحد ... السبت] بالدقائق (-1 = لا وقت)
+let silentTable = [];
+function buildSilentTable() {
+  const toM = s => validTime(s) ? Number(s.split(":")[0]) * 60 + Number(s.split(":")[1]) : -1;
+  const now = new Date(), out = [];
+  for (const m of allMosques().filter(hasPos)) {
+    const P = m.prayers;
+    if (!Array.isArray(P) || P.length < 5) continue;
+    const mg = [];
+    for (let wd = 1; wd <= 7; wd++) {
+      const day = new Date(now); day.setDate(now.getDate() + ((wd - 1 - now.getDay() + 7) % 7));
+      mg.push(toM(maghribOn(m, day)));
+    }
+    out.push([+m.lat.toFixed(5), +m.lng.toFixed(5), toM(P[0] && P[0].iqama), toM(P[1] && P[1].iqama), toM(P[2] && P[2].iqama),
+      toM(P[4] && P[4].iqama), toM(m.jumuah), ...mg]);
+  }
+  return out;
+}
+function buildSilentPlanV4() {
+  const table = silentTable = buildSilentTable(), items = [];
+  let id = 3300;
+  for (let p = 0; p < 5; p++) {
+    for (const wd of (p === 1 || p === 3) ? [1, 2, 3, 4, 5, 6, 7] : [0]) {
+      const ts = table.map(r => p === 0 ? r[2] : p === 1 ? (wd === 6 ? r[6] : r[3]) : p === 2 ? r[4] : p === 3 ? r[6 + wd] : r[5]).filter(t => t >= 0);
+      if (!ts.length) continue;
+      // من قبل أبكر إقامة بنصف ساعة إلى قبيل آخرها، حتى 5 فحوص (من تنقّل بعد فحص يُعاد التخطيط له في التالي)
+      const lo = Math.max(0, Math.min(...ts) - 30), hi = Math.max(lo, Math.max(...ts) - 5);
+      const step = Math.max(20, (hi - lo) / 4), pts = [];
+      for (let t = lo; pts.length < 5; t += step) { pts.push(Math.round(Math.min(t, hi))); if (t >= hi) break; }
+      for (const t of [...new Set(pts)]) items.push({ id: id++, silentPlan: true, prayer: p, hour: Math.floor(t / 60), minute: t % 60, weekday: wd });
+    }
+  }
+  return items;
+}
+// ما يُرسل مع الجدولة للنظام الداخلي الجديد: جدول المساجد (فارغ إن كان الصامت متوقفاً) ومدة الصامت
+function silentExtra() {
+  if (!silentV4) return {};
+  return { silentAll: settings.silentOn && silentSupported ? silentTable : [], silentMin: settings.silentMin };
+}
 function buildSilentPlan() {
-  if (!settings.silentOn || !silentSupported) return [];
+  if (!settings.silentOn || !silentSupported) { silentTable = []; return []; }
+  if (silentV4) return buildSilentPlanV4();
   const pool = allMosques().filter(hasPos);
   if (here) pool.sort((a, b) => distKm(here, a) - distKm(here, b));
   const groups = new Map();
@@ -2558,7 +2600,7 @@ function buildSilentPlan() {
   return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: Math.max(g.off >= 8 ? 8 : 3, settings.silentMin - g.off),
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
-let silentSupported = false, silentLogOk = false, silentV3 = false;
+let silentSupported = false, silentLogOk = false, silentV3 = false, silentV4 = false;
 // «فاتتك الجماعة؟» والتطبيق مغلق (النظام الداخلي 25): لكل صلاة في الأسبوع، بعد إقامة كل مسجد بـ3 دقائق
 // فحص موقع واحد؛ نرسل معه أقرب المساجد، ولكل مسجد المساجد القريبة منه التي تقيم بعده بـ3 إلى 30 دقيقة
 let missOk = false;
@@ -2690,7 +2732,7 @@ async function scheduleAll() {
     await cleanupOld();
     if (!settings.on) {
       const sp = buildSilentPlan().concat(buildMissPlan());
-      if (sp.length) await Alarm.schedule({ alarms: sp, variants: [] }); else await Alarm.cancelAll();
+      if (sp.length) await Alarm.schedule({ alarms: sp, variants: [], ...silentExtra() }); else await Alarm.cancelAll();
       $("notifyStatus").textContent = "متوقف";
       $("settingsSummary").textContent = "الإعدادات (التنبيه متوقف)";
       try { await scheduleAdhkarReminders(); } catch {}
@@ -2702,7 +2744,8 @@ async function scheduleAll() {
     await ensureFajrAdhan();
     // في السفر: تنبيهات أقرب مسجد مسجّل لكن «متوقفة» (off)، فلا ترنّ حتى يرى الفحص قبل الصلاة أنك رجعت قرب مساجدك
     const alarms = currentWhy === "travel" ? travelPausedAlarms() : buildAlarms(), plan = buildAutoPlan(alarms);
-    await Alarm.schedule({ alarms: alarms.concat(plan.checks, buildSilentPlan(), buildMissPlan()), variants: plan.variants });
+    const silentItems = buildSilentPlan();
+    await Alarm.schedule({ alarms: alarms.concat(plan.checks, silentItems, buildMissPlan()), variants: plan.variants, ...silentExtra() });
     refreshBgLoc();
     try { await scheduleAdhkarReminders(); } catch {}
     if (currentWhy === "travel") {
@@ -2783,6 +2826,7 @@ if (Alarm) Alarm.features().then(f => {
   silentSupported = !!(f && f.silent && f.silentV2);
   silentLogOk = !!(f && f.silentLog);
   silentV3 = !!(f && f.silentV3);
+  silentV4 = !!(f && f.silentV4);
   missOk = !!(f && f.miss); $("missRow").hidden = !missOk;
   missLogOk = !!(f && f.missLog); refreshMissStat();
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
@@ -2851,11 +2895,25 @@ async function refreshSilentUi() {
     const nx = nextSilentCheck();
     let excl = 0;
     if (silentV3) { try { excl = (await Alarm.silentExclusions()).count || 0; } catch {} }
+    let plan = "";
+    if (silentV4) {
+      try {
+        const g = await Alarm.silentPlanLog();
+        if (g && g.at) {
+          const pn = ["الفجر", "الظهر", "العصر", "المغرب", "العشاء"][g.prayer] || "";
+          const w = new Date(g.at).toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" });
+          const t = { ok: `جُدول الفحص عند ${g.count} من أوقات الإقامة في المساجد القريبة منك، وأقرب مسجد على بعد ${g.nearest} م`,
+            oldloc: `تعذّر الموقع فخُطّط على آخر موقع معروف: ${g.count} من أوقات الإقامة، وأقرب مسجد على بعد ${g.nearest} م`,
+            noperm: "لا إذن للموقع «طوال الوقت»", noloc: "تعذّر تحديد الموقع" }[g.outcome] || g.outcome;
+          plan = `<br><b>آخر تخطيط:</b> ${escapeHtml(`${pn}، ${w} — ${t}`)}`;
+        }
+      } catch {}
+    }
     const mark = ok => ok ? '<span class="ok">✓</span>' : '<span class="no">✗</span>';
     $("silentStat").innerHTML = `${mark(dnd)} إذن «عدم الإزعاج» ${dnd ? "" : "(دونه: اهتزاز فقط)"}<br>
       ${mark(bg)} الموقع «طوال الوقت» ${bg ? "" : "(دونه لا يعمل والتطبيق مغلق)"}<br>
       <b>الفحص القادم:</b> ${nx ? nx.toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" }) : "—"}<br>
-      <b>آخر نتيجة:</b> ${escapeHtml(silentOutcome(log))}` +
+      <b>آخر نتيجة:</b> ${escapeHtml(silentOutcome(log))}${plan}` +
       (excl ? `<br><b>أماكن لا يصمت فيها:</b> ${excl} (من زر «لست في المسجد») <button class="linkBtn" id="exclClear">مسحها</button>` : "");
   }
   $("dndBtn").hidden = !settings.silentOn || dnd;

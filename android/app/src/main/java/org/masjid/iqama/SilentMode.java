@@ -138,7 +138,7 @@ final class SilentMode {
 
     /** موقع حديث: نطلب الشبكة وGPS معاً ونأخذ الأدق (أو آخر موقع معروف حديث)، وcb يُستدعى مرة واحدة. */
     @SuppressLint("MissingPermission")
-    private static void locate(Context c, LocationManager lm, Loc cb) {
+    static void locate(Context c, LocationManager lm, Loc cb) {
         final boolean[] fired = { false };
         final Location[] best = { null };
         final int[] pending = { 0 };
@@ -277,6 +277,10 @@ final class SilentMode {
             }
             done.run();
         });
+    }
+
+    static float accOf(Location l) {
+        return acc(l);
     }
 
     private static float acc(Location l) {

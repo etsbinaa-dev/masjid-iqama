@@ -25,6 +25,9 @@ public class IqamaAlarmPlugin extends Plugin {
             call.reject("alarms missing");
             return;
         }
+        // الصامت يتبع الموقع: جدول كل المساجد (المكان وأوقات الإقامة)
+        JSArray table = call.getArray("silentAll");
+        if (table != null) SilentPlan.setTable(getContext(), table, call.getInt("silentMin", 15));
         IqamaAlarms.replaceAll(getContext(), alarms, call.getArray("variants"));
         call.resolve();
     }
@@ -32,6 +35,7 @@ public class IqamaAlarmPlugin extends Plugin {
     @PluginMethod
     public void cancelAll(PluginCall call) {
         IqamaAlarms.cancelAll(getContext());
+        SilentPlan.setTable(getContext(), new org.json.JSONArray(), 15);
         call.resolve();
     }
 
@@ -142,7 +146,18 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("widget3", true);
         r.put("miss", true);
         r.put("missLog", true);
+        r.put("silentV4", true);
         call.resolve(r);
+    }
+
+    /** آخر «تخطيط» للصامت (للتشخيص). */
+    @PluginMethod
+    public void silentPlanLog(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(SilentPlan.lastLog(getContext())));
+        } catch (Exception e) {
+            call.resolve(new JSObject());
+        }
     }
 
     /** عدد الأماكن المحفوظة «لست في المسجد». */
