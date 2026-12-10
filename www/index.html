@@ -1537,7 +1537,7 @@ function widgetData(c, name, full = false) {
       adhan[key] = PKEYS.map((pk, i) => c.prayers[i] && c.prayers[i].adhan || (t && t[pk] !== null ? hhmm(t[pk]) : ""));
     }
   }
-  return full ? { name, days, hijri, adhan, sun, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, hnum: 0 } } : { name, days };
+  return full ? { name, days, hijri, adhan, sun, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, hnum: 0, hadj: settings.hijriAdj || 0 } } : { name, days };
 }
 let widgetOk = false, widgetSent = "", widgetAct = false;
 // زر القبلة في الودجت يفتح التطبيق ويترك طلباً نقرؤه هنا
@@ -2963,7 +2963,7 @@ $("fontSel").onchange = e => { settings.fontPx = Number(e.target.value); store.s
 $("themeSel").value = settings.theme;
 $("themeSel").onchange = e => { settings.theme = e.target.value; store.set("settings", settings); applyLook(); render(); };
 $("hijriAdj").value = String(settings.hijriAdj);
-$("hijriAdj").onchange = e => { settings.hijriAdj = Number(e.target.value); store.set("settings", settings); render(); };
+$("hijriAdj").onchange = e => { settings.hijriAdj = Number(e.target.value); store.set("settings", settings); render(); syncWidget(); };
 // الضغط على تذكير الأذكار يفتح القسم المناسب
 if (Notif) { try { Notif.addListener("localNotificationActionPerformed", ev => {
   const sec = ev && ev.notification && ev.notification.extra && ev.notification.extra.sec;

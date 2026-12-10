@@ -56,12 +56,12 @@ public class PrayerWidget extends AppWidgetProvider {
         refresh(c);
     }
 
-    private static final int[] BG = { R.drawable.widget_bg_0, R.drawable.widget_bg_1, R.drawable.widget_bg_2, R.drawable.widget_bg_3, R.drawable.widget_bg_4 };
-    private static final String[] DAYS = { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
+    static final int[] BG = { R.drawable.widget_bg_0, R.drawable.widget_bg_1, R.drawable.widget_bg_2, R.drawable.widget_bg_3, R.drawable.widget_bg_4 };
+    static final String[] DAYS = { "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت" };
     private static android.graphics.Typeface amiri;
 
     /** اسم اليوم مرسوماً بخط أميري الذهبي. */
-    private static final String[] MONTHS = { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
+    static final String[] MONTHS = { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
     private static final float[] HN_ALPHA = { 0f, 0.16f, 0.25f, 0.35f };
     private static String hbKey;
     private static android.graphics.Bitmap hbImg;
@@ -145,8 +145,9 @@ public class PrayerWidget extends AppWidgetProvider {
             int[] sIds = m.getAppWidgetIds(new ComponentName(c, SilentWidget.class));
             int[] aIds = m.getAppWidgetIds(new ComponentName(c, AdhkarWidget.class));
             int[] bIds = m.getAppWidgetIds(new ComponentName(c, ArchWidget.class));
+            int[] dIds = m.getAppWidgetIds(new ComponentName(c, DateWidget.class));
             if (ids == null) ids = new int[0];
-            if (ids.length + len(nIds) + len(sIds) + len(aIds) + len(bIds) == 0) return;
+            if (ids.length + len(nIds) + len(sIds) + len(aIds) + len(bIds) + len(dIds) == 0) return;
             long now = System.currentTimeMillis();
             JSONObject main = load(c, "main"), w = pick(c, main);
             long nextAt = -1;
@@ -251,6 +252,7 @@ public class PrayerWidget extends AppWidgetProvider {
             drawSilent(c, m, sIds, now, alpha0);
             drawAdhkar(c, m, aIds, w, now, alpha0);
             ArchDraw.draw(c, m, bIds, main, w, now);
+            DateDraw.draw(c, m, dIds, main, now, alpha0);
             // التحديث القادم: كل دقيقة للعدّ (منبّه غير موقظ: لا يعمل والشاشة مطفأة)، أو بعد ساعة إن لم توجد بيانات
             long at = nextAt > 0 ? Math.min(nextAt + 1_000L, (now / 60_000L + 1) * 60_000L + 1_000L) : now + 3_600_000L;
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
