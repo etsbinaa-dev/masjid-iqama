@@ -348,6 +348,27 @@
   #list > .pit { min-height:min-content; }
   /* الشروق في سطر الفجر: سطر مستقل بلا نقطة */
   .pit:not(.next) .n .az.sr { display:block; margin:2px 0 0; }
+  /* الرئيسية بلا نزول على كل جوال: إن زاد المحتوى عن الشاشة (خط الجوال كبير، أو بطاقة أذكار وسطر تقريبي) تُضغط بدرجتين */
+  #pgHome.t1 { gap:5px; }
+  #pgHome.t1 .band { padding-bottom:4px; }
+  #pgHome.t1 #list > .pit:not(.next) { padding-top:4px; padding-bottom:4px; }
+  #pgHome.t1 #list > .pit.next { padding-top:6px; padding-bottom:6px; }
+  #pgHome.t1 .ring { width:max(84px, 4.6rem); height:max(84px, 4.6rem); }
+  #pgHome.t1 .ring b { font-size:1.35rem; }
+  #pgHome.t1 .approxHint { margin:0 auto; }
+  #pgHome.t1 .smart { padding-top:8px; padding-bottom:8px; }
+  #pgHome.t2 .band h1 { font-size:1.6rem; }
+  #pgHome.t2 .band .date, #pgHome.t2 .band .where { font-size:.85rem; }
+  #pgHome.t2 #list > .pit:not(.next) { font-size:1.05rem; }
+  #pgHome.t2 #list > .pit:not(.next) .t { font-size:1.15rem; }
+  #pgHome.t2 #list .pit .n .az { font-size:.72rem; }
+  #pgHome.t2 .pit.next .n { font-size:1.4rem; }
+  #pgHome.t2 .ring b { font-size:1.2rem; }
+  #pgHome.t2 .ring small { font-size:.68rem; }
+  /* الدرجة الثالثة (خط ضخم أو شاشة صغيرة): بلا «الإقامة القادمة» (البطاقة المظللة تكفي) وبلا سطر الشروق، وسطر التقريب قصير */
+  #pgHome.t3 .pit.next .nxl .lab, #pgHome.t3 #list .pit .n .az.sr { display:none; }
+  #pgHome.t3 .approxHint { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; font-size:.78rem; }
+  #pgHome.t3 .band { padding-top:8px !important; }
   .pit:not(.next) .n .az.sr::before { content:none; }
   /* بطاقة «فاتتك» مضغوطة */
   .missCard { padding:8px 14px; gap:10px; }
@@ -1013,6 +1034,15 @@ function skyPhase(now) {
   if (m < mg + 20) return "sunset";
   return "dusk";
 }
+// الرئيسية تسع الشاشة: نجرّب بلا ضغط، ثم بدرجة، ثم بدرجتين (حسب حجم خط الجوال والبطاقات الظاهرة)
+function fitHome() {
+  const pg = $("pgHome");
+  if (!pg || pg.hidden) return;
+  const over = () => document.scrollingElement.scrollHeight > window.innerHeight + 1;
+  pg.classList.remove("t1", "t2", "t3");
+  for (const c of ["t1", "t2", "t3"]) { if (!over()) break; pg.classList.add(c); }
+}
+window.addEventListener("resize", () => requestAnimationFrame(fitHome));
 function render() {
   const now = new Date();
   $("name").textContent = cfg.mosqueName;
@@ -1074,6 +1104,7 @@ function render() {
   $("whereMore").hidden = !goTarget || !!goTarget.travel;
   // أوقات تقريبية في مسجد مسجّل: دعوة لإكمالها
   $("approxHint").hidden = cfg.travel || !hasApprox(current) || !!findMissed();
+  requestAnimationFrame(fitHome);
 }
 
 // ---------- المساجد ----------
@@ -1469,6 +1500,7 @@ function syncWidget() {
 function renderMissed() {
   missTarget = findMissed();
   $("missCard").hidden = !missTarget;
+  requestAnimationFrame(fitHome);
   if (!missTarget) return;
   const x = missTarget;
   $("missTitle").textContent = `فاتتك ${x.prayer}؟ ${mosqueLabel(x.m)} ${fmt12(x.iqama)}`;
@@ -3143,6 +3175,7 @@ async function updateSmart() {
   await loadAdhkarData();
   const sec = suggestNow().find(x => x === "kahf" || adhkarProgress(x).fin < adhkarProgress(x).total);
   $("smartCard").hidden = !sec;
+  requestAnimationFrame(fitHome);
   if (!sec) return;
   $("smartCard").dataset.sec = sec;
   $("smartCard").classList.toggle("kahf", sec === "kahf");
