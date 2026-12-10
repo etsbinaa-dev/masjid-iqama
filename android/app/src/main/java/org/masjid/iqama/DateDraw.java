@@ -5,7 +5,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.widget.RemoteViews;
@@ -15,9 +15,9 @@ import org.json.JSONObject;
 import java.util.Calendar;
 
 /**
- * ودجت «اليوم والتاريخ الهجري»: اسم اليوم بخط أميري ذهبي ومعه هلال صغير، ثم التاريخ الهجري كبيراً، ثم الميلادي.
+ * ودجت «اليوم والتاريخ الهجري»: رقم اليوم الهجري ضخماً شفافاً خلفيةً، واسم الشهر كبيراً بخط أميري فوقه،
+ * وتحتهما اسم اليوم والتاريخ الميلادي.
  * التاريخ الهجري من التطبيق (فيه تعديل رؤية الهلال)، وإن لم يوجد يُحسب هنا بتقويم أم القرى.
- * في الودجت القصير جداً: سطران فقط (اليوم والهجري).
  */
 final class DateDraw {
     private DateDraw() {}
@@ -65,79 +65,55 @@ final class DateDraw {
             if (amiri == null) amiri = androidx.core.content.res.ResourcesCompat.getFont(c, R.font.amiri_bold);
             android.os.Bundle o = m.getAppWidgetOptions(id);
             int wdp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), hdp = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            if (wdp <= 0 || hdp <= 0) { wdp = 180; hdp = 80; }
+            if (wdp <= 0 || hdp <= 0) { wdp = 180; hdp = 90; }
             float d = Math.min(Math.min(2f, c.getResources().getDisplayMetrics().density), (float) Math.sqrt(230000.0 / (wdp * (double) hdp)));
             int W = Math.max(40, Math.round(wdp * d)), H = Math.max(30, Math.round(hdp * d));
             Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
             Canvas cv = new Canvas(b);
-            boolean two = hdp < 75 || hijri.isEmpty();
-            // الودجت المربع: رقم اليوم الهجري كبيراً في الوسط، وتحته الشهر والسنة
-            String num = null, rest = null;
-            java.util.regex.Matcher mt = java.util.regex.Pattern.compile("^(\\d{1,2})\\s+(.+)$").matcher(hijri);
-            if (!two && hdp >= 130 && mt.find()) { num = mt.group(1); rest = mt.group(2); }
-            boolean four = num != null;
-            // نسب الأسطر من الارتفاع، ونصوصها وألوانها، وأيها بخط أميري
-            float[] hs; String[] tx; int[] col; boolean[] am;
-            if (four) {
-                hs = new float[] { 0.17f, 0.42f, 0.19f, 0.12f };
-                tx = new String[] { day, num, rest, greg };
-                col = new int[] { 0xFFE0BB63, 0xFFFFFFFF, 0xFFF3EAD2, 0xFFB9C9D6 };
-                am = new boolean[] { true, true, true, false };
-            } else if (two) {
-                hs = new float[] { 0.38f, 0.46f };
-                tx = new String[] { day, hijri.isEmpty() ? greg : hijri };
-                col = new int[] { 0xFFE0BB63, 0xFFFFFFFF };
-                am = new boolean[] { true, true };
-            } else {
-                hs = new float[] { 0.30f, 0.36f, 0.17f };
-                tx = new String[] { day, hijri, greg };
-                col = new int[] { 0xFFE0BB63, 0xFFFFFFFF, 0xFFB9C9D6 };
-                am = new boolean[] { true, true, false };
+            // من «1 رجب 1448 هـ»: رقم اليوم واسم الشهر
+            String num = null; StringBuilder mon = new StringBuilder();
+            for (String t : hijri.split("\\s+")) {
+                if (t.matches("\\d{1,2}") && num == null) num = t;
+                else if (t.matches("\\d{3,}") || t.equals("هـ") || t.isEmpty()) continue;
+                else { if (mon.length() > 0) mon.append(' '); mon.append(t); }
             }
-            float padX = W * 0.07f, maxW = W - padX * 2, padY = H * 0.06f, avail = H - padY * 2;
+            String ms = mon.length() > 0 ? mon.toString() : day;
+            boolean low = hdp < 75;
+            // سطر صغير في الأسفل: اسم اليوم والميلادي (في الودجت القصير: اسم اليوم وحده)
+            String foot = low ? day : day + "، " + greg.replaceAll("\\s\\d{4}$", "");
+            float footH = H * (low ? 0.26f : 0.19f), bodyH = H - footH;
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setTypeface(amiri);
             p.setTextAlign(Paint.Align.CENTER);
-            p.setShadowLayer(3 * d, 0, d, 0xAA000000);
-            // نقيس كل سطر بحجمه المناسب ثم نوزّعها عمودياً في الوسط
-            float[] size = new float[tx.length], asc = new float[tx.length], desc = new float[tx.length];
-            float total = 0;
-            for (int i = 0; i < tx.length; i++) {
-                p.setTypeface(am[i] ? amiri : Typeface.DEFAULT);
-                float s = avail * hs[i] / 1.15f;
-                p.setTextSize(s);
-                float wMax = i == 0 ? maxW * 0.8f : maxW;   // مكان للهلال بجانب اسم اليوم
-                float w = p.measureText(tx[i]);
-                if (w > wMax) s *= wMax / w;
-                p.setTextSize(s);
-                Paint.FontMetrics fm = p.getFontMetrics();
-                // خط أميري فيه فراغ كبير فوق الحروف وتحتها: نأخذ جزءاً منه فقط
-                float k = p.getTypeface() == amiri ? 0.78f : 1f;
-                size[i] = s; asc[i] = -fm.ascent * k; desc[i] = fm.descent * k;
-                total += asc[i] + desc[i];
-            }
-            float gap = Math.max(0, (avail - total) / (tx.length + 1)) * 0.6f;
-            float y = padY + (avail - total - gap * (tx.length - 1)) / 2f;
+            Rect r = new Rect();
             float cx = W / 2f;
-            for (int i = 0; i < tx.length; i++) {
-                p.setTypeface(am[i] ? amiri : Typeface.DEFAULT);
-                p.setTextSize(size[i]);
-                p.setColor(col[i]);
-                float base = y + asc[i];
-                cv.drawText(tx[i], cx, base, p);
-                if (i == 0) {
-                    // هلال ذهبي صغير يسار اسم اليوم
-                    float tw = p.measureText(tx[i]), r = size[i] * 0.22f;
-                    float mx = cx - tw / 2f - r * 2.2f, my = base - size[i] * 0.33f;
-                    Path moon = new Path(), cut = new Path();
-                    moon.addCircle(mx, my, r, Path.Direction.CW);
-                    cut.addCircle(mx + r * 0.55f, my - r * 0.2f, r * 0.88f, Path.Direction.CW);
-                    moon.op(cut, Path.Op.DIFFERENCE);
-                    Paint mp = new Paint(Paint.ANTI_ALIAS_FLAG);
-                    mp.setColor(0xFFE0BB63);
-                    cv.drawPath(moon, mp);
-                }
-                y = base + desc[i] + gap;
+            // 1) رقم اليوم الهجري ضخماً، أبيض شفافاً، يملأ ارتفاع الودجت تقريباً
+            if (num != null) {
+                p.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));   // أرقام عريضة كما في الصورة
+                p.setTextSize(100);
+                p.getTextBounds(num, 0, num.length(), r);
+                p.setTextSize(100 * Math.min(H * 0.92f / Math.max(1, r.height()), W * 0.9f / Math.max(1, r.width())));
+                p.getTextBounds(num, 0, num.length(), r);
+                p.setColor(0x5CFFFFFF);
+                cv.drawText(num, cx, H / 2f - r.exactCenterY(), p);
             }
+            // 2) اسم الشهر كبيراً أبيض فوق الرقم، يعبر وسطه
+            p.setTypeface(amiri);
+            p.setShadowLayer(4 * d, 0, d, 0x99000000);
+            p.setTextSize(100);
+            p.getTextBounds(ms, 0, ms.length(), r);
+            p.setTextSize(100 * Math.min(bodyH * 0.46f / Math.max(1, r.height()), W * 0.92f / Math.max(1, r.width())));
+            p.getTextBounds(ms, 0, ms.length(), r);
+            p.setColor(0xFFFFFFFF);
+            cv.drawText(ms, cx, bodyH * 0.52f - r.exactCenterY(), p);
+            // 3) اسم اليوم والتاريخ الميلادي، ذهبياً صغيراً تحت
+            p.setTypeface(Typeface.DEFAULT_BOLD);
+            p.setTextSize(footH * 0.62f);
+            float fw = p.measureText(foot);
+            if (fw > W * 0.9f) p.setTextSize(p.getTextSize() * W * 0.9f / fw);
+            p.getTextBounds(foot, 0, foot.length(), r);
+            p.setColor(0xFFF3E2B0);
+            cv.drawText(foot, cx, H - footH * 0.5f - r.exactCenterY() - H * 0.02f, p);
             return b;
         } catch (Exception e) {
             return null;
