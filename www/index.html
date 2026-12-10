@@ -2821,10 +2821,11 @@ function silentOutcome(r) {
     error: "حدث خطأ أثناء الفحص"
   }[r.outcome] || r.outcome;
   const t2 = v => new Date(v).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
-  const left = r.leftAt ? ` · خرجت من المسجد (على بعد ${r.leftDist} م من مكان الصمت)` : "";
+  const lv = r.lvAt ? ` · فحص الخروج (${r.lvN} مرة، آخره ${new Date(r.lvAt).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" })}): ${r.lvDist === -2 ? "لا إذن للموقع طوال الوقت" : r.lvDist < 0 ? "تعذّر الموقع" : `على بعد ${r.lvDist} م من مكان الصمت ± ${r.lvAcc} م`}` : "";
+  const left = r.leftAt ? ` · خرجت من المسجد (ابتعدت ${r.leftDist} م)` : "";
   const back = r.restoredAt ? left + (r.restoreOk === false ? ` · ⚠ حاول إرجاع الصوت ${t2(r.restoredAt)} ولم يرجع${r.dbg ? ` (${r.dbg})` : ""}` : ` · رجع الصوت ${t2(r.restoredAt)}`)
     : r.outcome === "silenced" || r.outcome === "extended" ? " · لم يرجع الصوت بعد" : "";
-  return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${back}${r.notMosque ? " · ضغطت «لست في المسجد» فحُفظ المكان" : ""}`;
+  return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${lv}${back}${r.notMosque ? " · ضغطت «لست في المسجد» فحُفظ المكان" : ""}`;
 }
 // موعد الفحص القادم من خطة الصامت
 function nextSilentCheck() {

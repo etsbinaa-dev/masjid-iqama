@@ -97,6 +97,16 @@ final class SilentMode {
                     float d = nearest(loc, a.optJSONArray("mosques"));
                     if (d < 0 || d > NEAR_M) {
                         r = result("far", d, acc, null, background);
+                        // فحص بعد الإقامة وجدك بعيداً عن المسجد بوضوح والجوال صامت منّا: خرجت، نرجع الصوت الآن
+                        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+                        if (background && sp.contains("before") && d >= LEAVE_M && acc <= LEAVE_ACC_M && d - acc >= LEAVE_SURE_M) {
+                            final JSONObject rr = r;
+                            carryLeave(c, r);
+                            c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", r.toString()).apply();
+                            markLeft(c, d);
+                            restore(c, () -> { try { done.with(rr); } catch (Exception ignored) {} });
+                            return;
+                        }
                     } else if (acc > MAX_ACC_M) {
                         // قريب لكن الموقع غير دقيق: لا نصمت (عدم الصمت أهون من الصمت خارج المسجد)
                         r = result("weak", d, acc, null, background);
@@ -108,6 +118,8 @@ final class SilentMode {
                             .putString("silLat", String.valueOf(loc.getLatitude()))
                             .putString("silLng", String.valueOf(loc.getLongitude())).apply();
                         if ("extended".equals(mode)) {
+                            // التمديد يجدّد سلسلة فحص الخروج (كانت تتوقف إن اقترب موعد الإرجاع القديم ثم مُدِّد)
+                            scheduleLeave(c, LEAVE_EVERY_MS);
                             r = result("extended", d, acc, null, background);
                             r.put("until", c.getSharedPreferences(PREFS, 0).getLong("until", 0));
                         } else {
@@ -192,33 +204,66 @@ final class SilentMode {
         }
     }
 
+    /** فحوص الخروج في جلسة الصامت الحالية تبقى ظاهرة في «تشخيص» حتى لو جاء بعدها فحص إقامة. */
+    private static void carryLeave(Context c, JSONObject r) {
+        try {
+            JSONObject old = lastLog(c);
+            long silAt = c.getSharedPreferences(PREFS, 0).getLong("silAt", 0);
+            if (old.has("lvAt") && silAt > 0 && old.optLong("lvAt") >= silAt && !r.has("lvAt")) {
+                for (String k : new String[] {"lvAt", "lvDist", "lvAcc", "lvN"}) r.put(k, old.get(k));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** «خرجت من المسجد» تُحفظ مع آخر فحص لتظهر في «تشخيص». */
+    private static void markLeft(Context c, float dist) {
+        try {
+            JSONObject l = lastLog(c);
+            l.put("leftAt", System.currentTimeMillis());
+            l.put("leftDist", Math.round(dist));
+            c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", l.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** آخر فحص للخروج (للتشخيص): المسافة من مكان الصمت ودقة الموقع؛ -1 لا موقع، -2 لا إذن. */
+    private static void leaveLog(Context c, float dist, float acc) {
+        try {
+            JSONObject l = lastLog(c);
+            l.put("lvAt", System.currentTimeMillis());
+            l.put("lvDist", Math.round(dist));
+            l.put("lvAcc", Math.round(acc));
+            l.put("lvN", l.optInt("lvN", 0) + 1);
+            c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", l.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
     @SuppressLint("MissingPermission")
     static void leaveCheck(Context c, Runnable done) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
         String la = sp.getString("silLat", null), ln = sp.getString("silLng", null);
         LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
         if (!sp.contains("before") || la == null || ln == null || lm == null || !LocationCheck.allowed(c)) {
+            if (sp.contains("before")) leaveLog(c, -2, -1);
             done.run();
             return;
         }
         locate(c, lm, loc -> {
             try {
+                if (loc == null) leaveLog(c, -1, -1);
                 if (loc != null && sp.contains("before")) {
                     float acc = acc(loc);
                     float[] d = new float[1];
                     Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), Double.parseDouble(la), Double.parseDouble(ln), d);
+                    leaveLog(c, d[0], acc);
                     // بعيد بوضوح: أكثر من 120 م، وحتى مع خطأ الموقع يبقى أبعد من 80 م
                     boolean away = acc <= LEAVE_ACC_M && d[0] >= LEAVE_M && d[0] - acc >= LEAVE_SURE_M;
                     if (away && sp.getBoolean("awayOnce", false)) {
                         // ابتعد في فحصين متتاليين: خرج من المسجد
                         sp.edit().remove("awayOnce").apply();
-                        try {
-                            JSONObject l = lastLog(c);
-                            l.put("leftAt", System.currentTimeMillis());
-                            l.put("leftDist", Math.round(d[0]));
-                            sp.edit().putString("lastLog", l.toString()).apply();
-                        } catch (Exception ignored) {
-                        }
+                        markLeft(c, d[0]);
                         restore(c, done);
                         return;
                     }
@@ -301,6 +346,7 @@ final class SilentMode {
     }
 
     private static void finish(Context c, Done done, JSONObject r) {
+        carryLeave(c, r);
         c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", r.toString()).apply();
         try {
             done.with(r);
@@ -390,7 +436,8 @@ final class SilentMode {
         }
         long until = System.currentTimeMillis() + Math.max(1, mins) * 60_000L;
         sp.edit().putInt("before", before).putInt("filter", filterBefore).putInt("ringVol", ringVol)
-            .putString("how", how).putLong("until", until).remove("awayOnce").apply();
+            .putString("how", how).putLong("until", until).remove("awayOnce")
+            .putLong("silAt", System.currentTimeMillis()).apply();
         scheduleRestore(c, until);
         scheduleLeave(c, LEAVE_EVERY_MS);
         return mode;
