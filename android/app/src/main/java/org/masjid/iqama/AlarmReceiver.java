@@ -92,6 +92,13 @@ public class AlarmReceiver extends BroadcastReceiver {
             SilentMode.verifyRestored(c, pr::finish);
             return;
         }
+        // فحص الخروج من المسجد أثناء الصامت (كل 3 دقائق): إن ابتعد الجوال يرجع الصوت
+        if (a.optBoolean("silentLeave", false)) {
+            if (LocationService.start(c, "leave", a)) return;
+            PendingResult pr = goAsync();
+            SilentMode.leaveCheck(c, pr::finish);
+            return;
+        }
         // الفحصان يعملان داخل خدمة أمامية قصيرة ليحصلا على GPS والواي فاي كاملين؛
         // إن رفض أندرويد بدءها نفحص هنا بالطريقة القديمة
         if (a.optBoolean("silent", false)) {

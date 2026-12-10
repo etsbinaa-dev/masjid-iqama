@@ -60,6 +60,7 @@ public class LocationService extends Service {
             JSONObject a = new JSONObject(intent.getStringExtra(IqamaAlarms.EXTRA_ALARM));
             if ("silent".equals(kind)) SilentMode.check(this, a, true, r -> done.run());
             else if ("miss".equals(kind)) MissCheck.run(this, a, done);
+            else if ("leave".equals(kind)) SilentMode.leaveCheck(this, done);
             else LocationCheck.run(this, a.optInt("slot"), done);
         } catch (Exception e) {
             done.run();

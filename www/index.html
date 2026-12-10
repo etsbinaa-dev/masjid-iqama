@@ -707,7 +707,7 @@
 
     <div class="grp" id="silentBox" hidden>
       <div class="grpTitle">الصامت في المسجد</div>
-      <label for="silentOn"><span class="lt">صامت وقت الإقامة<small>إن كنت داخل مسجد، ثم يرجع الصوت كما كان</small></span>
+      <label for="silentOn"><span class="lt">صامت وقت الإقامة<small>إن كنت داخل مسجد، ثم يرجع الصوت كما كان بعد المدة أو فور خروجك منه</small></span>
         <input type="checkbox" id="silentOn">
       </label>
       <label for="silentMin" id="silentMinRow">المدة بعد الإقامة
@@ -1047,7 +1047,7 @@ function render() {
   const now = new Date();
   $("name").textContent = cfg.mosqueName;
   // يظهر فقط والجوال صامت فعلاً في المسجد (من نتيجة آخر فحص)، لا كتذكير دائم بأن الميزة مفعّلة
-  $("note").textContent = silentNow && !cfg.travel ? "🔕 الجوال صامت الآن في المسجد · يرجع الصوت وحده بعد المدة" : "";
+  $("note").textContent = silentNow && !cfg.travel ? "🔕 الجوال صامت الآن في المسجد · يرجع الصوت وحده بعد المدة أو عند خروجك" : "";
   const greg = now.toLocaleDateString("ar-u-nu-latn", { weekday: "long", day: "numeric", month: "long" });
   let hijri = "";
   try {
@@ -2812,6 +2812,7 @@ function silentOutcome(r) {
   const txt = {
     silenced: `صمت الجوال (${r.mode === "silent" ? "صامت كامل" : "اهتزاز"}) · ${where}`,
     already: `لم يتغيّر شيء: الجوال صامت أو على الاهتزاز أصلاً · ${where}`,
+    extended: `ما زلت في المسجد فمُدِّد الصامت${r.until ? ` حتى ${new Date(r.until).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" })}` : ""} · ${where}`,
     far: `لم يصمت: ${where}`,
     weak: `لم يصمت: قريب من مسجد لكن دقة الموقع ضعيفة · ${where}`,
     excluded: `لم يصمت: هذا مكان قلت إنه ليس مسجداً · ${where}`,
@@ -2820,8 +2821,9 @@ function silentOutcome(r) {
     error: "حدث خطأ أثناء الفحص"
   }[r.outcome] || r.outcome;
   const t2 = v => new Date(v).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
-  const back = r.restoredAt ? (r.restoreOk === false ? ` · ⚠ حاول إرجاع الصوت ${t2(r.restoredAt)} ولم يرجع${r.dbg ? ` (${r.dbg})` : ""}` : ` · رجع الصوت ${t2(r.restoredAt)}`)
-    : r.outcome === "silenced" ? " · لم يرجع الصوت بعد" : "";
+  const left = r.leftAt ? ` · خرجت من المسجد (على بعد ${r.leftDist} م من مكان الصمت)` : "";
+  const back = r.restoredAt ? left + (r.restoreOk === false ? ` · ⚠ حاول إرجاع الصوت ${t2(r.restoredAt)} ولم يرجع${r.dbg ? ` (${r.dbg})` : ""}` : ` · رجع الصوت ${t2(r.restoredAt)}`)
+    : r.outcome === "silenced" || r.outcome === "extended" ? " · لم يرجع الصوت بعد" : "";
   return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${back}${r.notMosque ? " · ضغطت «لست في المسجد» فحُفظ المكان" : ""}`;
 }
 // موعد الفحص القادم من خطة الصامت

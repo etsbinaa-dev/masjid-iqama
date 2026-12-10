@@ -50,6 +50,12 @@ final class SilentMode {
     // إرجاع احتياطي بعد الموعد بـ3 دقائق، لو تأخر الأول أو لم يصل
     static final int BACKUP_ID = 3998;
     static final int NOTIF_ID = 3990;
+    // فحص الخروج من المسجد أثناء الصامت
+    static final int LEAVE_ID = 3997;
+    private static final long LEAVE_EVERY_MS = 3 * 60_000L;
+    private static final float LEAVE_M = 120f;
+    private static final float LEAVE_SURE_M = 80f;
+    private static final float LEAVE_ACC_M = 50f;
     static final String ACTION_UNSILENCE = "org.masjid.iqama.UNSILENCE";
     private static final String CH_ON = "iqama_silent_on";
 
@@ -81,47 +87,59 @@ final class SilentMode {
             finish(c, done, result("noloc", -1, -1, null, background));
             return;
         }
+        locate(c, lm, loc -> {
+            JSONObject r;
+            try {
+                if (loc == null) {
+                    r = result("noloc", -1, -1, null, background);
+                } else {
+                    float acc = acc(loc);
+                    float d = nearest(loc, a.optJSONArray("mosques"));
+                    if (d < 0 || d > NEAR_M) {
+                        r = result("far", d, acc, null, background);
+                    } else if (acc > MAX_ACC_M) {
+                        // قريب لكن الموقع غير دقيق: لا نصمت (عدم الصمت أهون من الصمت خارج المسجد)
+                        r = result("weak", d, acc, null, background);
+                    } else if (background && excluded(c, loc)) {
+                        r = result("excluded", d, acc, null, background);
+                    } else {
+                        String mode = silence(c, a.optInt("mins", 10));
+                        if (mode != null && !"extended".equals(mode)) c.getSharedPreferences(PREFS, 0).edit()
+                            .putString("silLat", String.valueOf(loc.getLatitude()))
+                            .putString("silLng", String.valueOf(loc.getLongitude())).apply();
+                        if ("extended".equals(mode)) {
+                            r = result("extended", d, acc, null, background);
+                            r.put("until", c.getSharedPreferences(PREFS, 0).getLong("until", 0));
+                        } else {
+                            r = result(mode == null ? "already" : "silenced", d, acc, mode, background);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                r = result("error", -1, -1, null, background);
+            }
+            finish(c, done, r);
+        });
+    }
+
+    interface Loc { void with(Location l); }
+
+    /** موقع حديث: نطلب الشبكة وGPS معاً ونأخذ الأدق (أو آخر موقع معروف حديث)، وcb يُستدعى مرة واحدة. */
+    @SuppressLint("MissingPermission")
+    private static void locate(Context c, LocationManager lm, Loc cb) {
         final boolean[] fired = { false };
         final Location[] best = { null };
         final int[] pending = { 0 };
         final java.util.List<CancellationSignal> signals = new java.util.ArrayList<>();
-        class Got {
-            void with(Location loc) {
-                synchronized (fired) {
-                    if (fired[0]) return;
-                    fired[0] = true;
-                }
-                for (CancellationSignal cs : signals) try { cs.cancel(); } catch (Exception ignored) {}
-                JSONObject r;
-                try {
-                    if (loc == null) loc = lastKnown(lm);
-                    if (loc == null) {
-                        r = result("noloc", -1, -1, null, background);
-                    } else {
-                        float acc = loc.hasAccuracy() ? loc.getAccuracy() : 9999f;
-                        float d = nearest(loc, a.optJSONArray("mosques"));
-                        if (d < 0 || d > NEAR_M) {
-                            r = result("far", d, acc, null, background);
-                        } else if (acc > MAX_ACC_M) {
-                            // قريب لكن الموقع غير دقيق: لا نصمت (عدم الصمت أهون من الصمت خارج المسجد)
-                            r = result("weak", d, acc, null, background);
-                        } else if (background && excluded(c, loc)) {
-                            r = result("excluded", d, acc, null, background);
-                        } else {
-                            String mode = silence(c, a.optInt("mins", 10));
-                            if (mode != null) c.getSharedPreferences(PREFS, 0).edit()
-                                .putString("silLat", String.valueOf(loc.getLatitude()))
-                                .putString("silLng", String.valueOf(loc.getLongitude())).apply();
-                            r = result(mode == null ? "already" : "silenced", d, acc, mode, background);
-                        }
-                    }
-                } catch (Exception e) {
-                    r = result("error", -1, -1, null, background);
-                }
-                finish(c, done, r);
+        Loc got = loc -> {
+            synchronized (fired) {
+                if (fired[0]) return;
+                fired[0] = true;
             }
-        }
-        Got got = new Got();
+            for (CancellationSignal cs : signals) try { cs.cancel(); } catch (Exception ignored) {}
+            if (loc == null) loc = lastKnown(lm);
+            cb.with(loc);
+        };
         boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
         boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (!net && !gps)) {
@@ -156,6 +174,64 @@ final class SilentMode {
             }
         }
         new Handler(Looper.getMainLooper()).postDelayed(() -> got.with(best[0]), WAIT_MS);
+    }
+
+    /** الخروج من المسجد: أثناء الصامت نفحص الموقع كل 3 دقائق، فإن ابتعد الجوال عن مكان الصمت يرجع الصوت فوراً. */
+    static void scheduleLeave(Context c, long delay) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        long at = System.currentTimeMillis() + delay;
+        // لا داعي للفحص إن كان الإرجاع العادي قريباً (أقل من دقيقة بعده)
+        if (!sp.contains("before") || at > sp.getLong("until", 0) - 60_000L) return;
+        try {
+            JSONObject l = new JSONObject();
+            l.put("id", LEAVE_ID);
+            l.put("silentLeave", true);
+            l.put("repeat", false);
+            IqamaAlarms.setAlarm(c, l, at);
+        } catch (Exception ignored) {
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    static void leaveCheck(Context c, Runnable done) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        String la = sp.getString("silLat", null), ln = sp.getString("silLng", null);
+        LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+        if (!sp.contains("before") || la == null || ln == null || lm == null || !LocationCheck.allowed(c)) {
+            done.run();
+            return;
+        }
+        locate(c, lm, loc -> {
+            try {
+                if (loc != null && sp.contains("before")) {
+                    float acc = acc(loc);
+                    float[] d = new float[1];
+                    Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), Double.parseDouble(la), Double.parseDouble(ln), d);
+                    // بعيد بوضوح: أكثر من 120 م، وحتى مع خطأ الموقع يبقى أبعد من 80 م
+                    boolean away = acc <= LEAVE_ACC_M && d[0] >= LEAVE_M && d[0] - acc >= LEAVE_SURE_M;
+                    if (away && sp.getBoolean("awayOnce", false)) {
+                        // ابتعد في فحصين متتاليين: خرج من المسجد
+                        sp.edit().remove("awayOnce").apply();
+                        try {
+                            JSONObject l = lastLog(c);
+                            l.put("leftAt", System.currentTimeMillis());
+                            l.put("leftDist", Math.round(d[0]));
+                            sp.edit().putString("lastLog", l.toString()).apply();
+                        } catch (Exception ignored) {
+                        }
+                        restore(c, done);
+                        return;
+                    }
+                    sp.edit().putBoolean("awayOnce", away).apply();
+                    // بعيد مرة واحدة: نتأكد بعد دقيقة، وإلا فبعد 3 دقائق
+                    scheduleLeave(c, away ? 60_000L : LEAVE_EVERY_MS);
+                } else if (sp.contains("before")) {
+                    scheduleLeave(c, LEAVE_EVERY_MS);
+                }
+            } catch (Exception ignored) {
+            }
+            done.run();
+        });
     }
 
     private static float acc(Location l) {
@@ -270,7 +346,7 @@ final class SilentMode {
 
     /**
      * يُصمت الجوال بـ«عدم الإزعاج» (المنبّهات فقط) إن كان إذنه مفعّلاً، وإلا فالاهتزاز (من الرنين)،
-     * ويجدول الرجوع بعد mins دقيقة. يرجع "silent" أو "vibrate"، أو null إن لم يتغيّر شيء (صامت أصلاً).
+     * ويجدول الرجوع بعد mins دقيقة. يرجع "silent" أو "vibrate"، أو "extended" إن مدّد صامتاً بدأه هو، أو null إن لم يتغيّر شيء (صامت أصلاً).
      */
     private static String silence(Context c, int mins) {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
@@ -282,7 +358,7 @@ final class SilentMode {
             long until = Math.max(sp.getLong("until", 0), System.currentTimeMillis() + Math.max(1, mins) * 60_000L);
             sp.edit().putLong("until", until).apply();
             scheduleRestore(c, until);
-            return null;
+            return "extended";
         }
         int before = am.getRingerMode();
         int ringVol = am.getStreamVolume(AudioManager.STREAM_RING);
@@ -314,8 +390,9 @@ final class SilentMode {
         }
         long until = System.currentTimeMillis() + Math.max(1, mins) * 60_000L;
         sp.edit().putInt("before", before).putInt("filter", filterBefore).putInt("ringVol", ringVol)
-            .putString("how", how).putLong("until", until).apply();
+            .putString("how", how).putLong("until", until).remove("awayOnce").apply();
         scheduleRestore(c, until);
+        scheduleLeave(c, LEAVE_EVERY_MS);
         return mode;
     }
 
