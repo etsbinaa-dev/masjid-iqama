@@ -220,7 +220,7 @@ public class PrayerWidget extends AppWidgetProvider {
                     String left = adhan.isEmpty() || mins < 60 ? arDuration(mins) : shortDuration(mins);
                     // العدّ يتحرك وحده كل ثانية؛ وفي أندرويد قديم (قبل 7) يبقى النص «بعد ...» يتحدّث كل دقيقة
                     sp(v, R.id.w_cd, 14, k);
-                    if (countdown(v, R.id.w_cd, nextAt, now)) v.setTextViewText(R.id.w_left, adhan.isEmpty() ? "" : "الأذان " + fmt12short(adhan));
+                    if (countdown(v, R.id.w_cd, nextAt, now)) v.setTextViewText(R.id.w_left, adhan.isEmpty() ? "" : "أذان " + fmt12short(adhan));   // «أذان» أقصر فلا يُقطع الوقت بجانب العدّاد
                     else v.setTextViewText(R.id.w_left, adhan.isEmpty() ? left : left + " · الأذان " + fmt12short(adhan));
                     // الأعمدة: صلوات يوم الصلاة القادمة، والقادمة بإطار ذهبي، وما مضى باهت
                     boolean big = isBig(m, id);
@@ -230,7 +230,8 @@ public class PrayerWidget extends AppWidgetProvider {
                         if (p == null) { v.setViewVisibility(COL[i], android.view.View.GONE); continue; }
                         v.setViewVisibility(COL[i], android.view.View.VISIBLE);
                         v.setTextViewText(COL_N[i], p.optString(0));
-                        v.setTextViewText(COL_T[i], (p.optInt(2, 0) == 1 ? "~" : "") + fmt12short(p.optString(1)));
+                        // بلا «~» في الأعمدة الضيقة (كانت تقطع الوقت: «~6:...»)؛ التقريب يظهر في التطبيق
+                        v.setTextViewText(COL_T[i], fmt12short(p.optString(1)));
                         boolean isNext = i == nextIdx, past = i < nextIdx;
                         v.setInt(COL[i], "setBackgroundResource", isNext ? R.drawable.widget_hl : 0);
                         v.setTextColor(COL_N[i], isNext ? 0xFFFFE39A : past ? 0xAAD0D8E4 : 0xFFD0D8E4);
