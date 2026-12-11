@@ -56,6 +56,14 @@ final class SilentMode {
     private static final float LEAVE_M = 120f;
     private static final float LEAVE_SURE_M = 80f;
     private static final float LEAVE_ACC_M = 50f;
+    // خروج قريب (بيت على بعد ~80 م من المسجد): بموقع دقيق جداً يكفي الابتعاد 70 م
+    private static final float NEAR_LEAVE_M = 70f, NEAR_LEAVE_SURE_M = 45f, NEAR_LEAVE_ACC_M = 25f;
+
+    /** هل هذه القراءة بعيدة بوضوح عن مكان الصمت؟ (تحتاج قراءتين متتاليتين) */
+    private static boolean awayFrom(float d, float acc) {
+        return (acc <= LEAVE_ACC_M && d >= LEAVE_M && d - acc >= LEAVE_SURE_M)
+            || (acc <= NEAR_LEAVE_ACC_M && d >= NEAR_LEAVE_M && d - acc >= NEAR_LEAVE_SURE_M);
+    }
     static final String ACTION_UNSILENCE = "org.masjid.iqama.UNSILENCE";
     private static final String CH_ON = "iqama_silent_on";
 
@@ -109,7 +117,7 @@ final class SilentMode {
                         if (background && sp.contains("before") && sla != null && sln != null && acc <= LEAVE_ACC_M) {
                             float[] ds = new float[1];
                             Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), Double.parseDouble(sla), Double.parseDouble(sln), ds);
-                            boolean away = ds[0] >= LEAVE_M && ds[0] - acc >= LEAVE_SURE_M;
+                            boolean away = awayFrom(ds[0], acc);
                             if (away && sp.getBoolean("awayOnce", false)) {
                                 sp.edit().remove("awayOnce").apply();
                                 final JSONObject rr = r;
@@ -217,7 +225,7 @@ final class SilentMode {
                     Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), Double.parseDouble(la), Double.parseDouble(ln), d);
                     leaveLog(c, d[0], acc);
                     // بعيد بوضوح: أكثر من 120 م، وحتى مع خطأ الموقع يبقى أبعد من 80 م
-                    boolean away = acc <= LEAVE_ACC_M && d[0] >= LEAVE_M && d[0] - acc >= LEAVE_SURE_M;
+                    boolean away = awayFrom(d[0], acc);
                     if (away && sp.getBoolean("awayOnce", false)) {
                         // ابتعد في فحصين متتاليين: خرج من المسجد
                         sp.edit().remove("awayOnce").apply();
