@@ -57,12 +57,33 @@ final class SilentMode {
     private static final float LEAVE_SURE_M = 80f;
     private static final float LEAVE_ACC_M = 50f;
     // خروج قريب (بيت على بعد ~80 م من المسجد): بموقع دقيق جداً يكفي الابتعاد 70 م
-    private static final float NEAR_LEAVE_M = 70f, NEAR_LEAVE_SURE_M = 45f, NEAR_LEAVE_ACC_M = 25f;
+    private static final float NEAR_LEAVE_M = 70f, NEAR_LEAVE_SURE_M = 50f, NEAR_LEAVE_ACC_M = 20f;
 
     /** هل هذه القراءة بعيدة بوضوح عن مكان الصمت؟ (تحتاج قراءتين متتاليتين) */
-    private static boolean awayFrom(float d, float acc) {
-        return (acc <= LEAVE_ACC_M && d >= LEAVE_M && d - acc >= LEAVE_SURE_M)
-            || (acc <= NEAR_LEAVE_ACC_M && d >= NEAR_LEAVE_M && d - acc >= NEAR_LEAVE_SURE_M);
+    private static boolean awayFrom(Context c, float d, float acc) {
+        if (acc <= LEAVE_ACC_M && d >= LEAVE_M && d - acc >= LEAVE_SURE_M) return true;
+        // الخروج القريب لا يُحسب في أول 8 دقائق من الصامت (وقت الصلاة): قراءات داخل المسجد قد تبعد 85 م
+        long silAt = c.getSharedPreferences(PREFS, 0).getLong("silAt", 0);
+        return System.currentTimeMillis() - silAt >= 8 * 60_000L
+            && acc <= NEAR_LEAVE_ACC_M && d >= NEAR_LEAVE_M && d - acc >= NEAR_LEAVE_SURE_M;
+    }
+
+    /**
+     * قراءتان «بعيد» متتاليتان بينهما 50 ثانية على الأقل = خرجت. (الخلل: فحص الإقامة وفحص الخروج في الدقيقة نفسها
+     * عُدّا قراءتين فرجع الصوت أثناء الصلاة.) قراءة غير بعيدة تلغي القراءة الأولى.
+     */
+    private static boolean confirmAway(SharedPreferences sp, boolean away) {
+        long now = System.currentTimeMillis(), first = sp.getLong("awayAt", 0);
+        if (!away) {
+            sp.edit().remove("awayAt").apply();
+            return false;
+        }
+        if (first > 0 && now - first >= 50_000L) {
+            sp.edit().remove("awayAt").apply();
+            return true;
+        }
+        if (first <= 0) sp.edit().putLong("awayAt", now).apply();
+        return false;
     }
     static final String ACTION_UNSILENCE = "org.masjid.iqama.UNSILENCE";
     private static final String CH_ON = "iqama_silent_on";
@@ -117,9 +138,8 @@ final class SilentMode {
                         if (background && sp.contains("before") && sla != null && sln != null && acc <= LEAVE_ACC_M) {
                             float[] ds = new float[1];
                             Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), Double.parseDouble(sla), Double.parseDouble(sln), ds);
-                            boolean away = awayFrom(ds[0], acc);
-                            if (away && sp.getBoolean("awayOnce", false)) {
-                                sp.edit().remove("awayOnce").apply();
+                            boolean away = awayFrom(c, ds[0], acc);
+                            if (confirmAway(sp, away)) {
                                 final JSONObject rr = r;
                                 hist(c, new JSONObject().put("k", "s").put("o", "left").put("d", Math.round(ds[0])).put("a", Math.round(acc)));
                                 sp.edit().putString("lastLog", r.toString()).apply();
@@ -127,11 +147,8 @@ final class SilentMode {
                                 restore(c, () -> { try { done.with(rr); } catch (Exception ignored) {} });
                                 return;
                             }
-                            if (away) {
-                                // بعيد مرة: نتأكد بعد دقيقة بفحص الخروج
-                                sp.edit().putBoolean("awayOnce", true).apply();
-                                scheduleLeave(c, 60_000L);
-                            }
+                            // بعيد (أول قراءة): نتأكد بعد دقيقة بفحص الخروج
+                            if (away) scheduleLeave(c, 60_000L);
                         }
                     } else if (acc > MAX_ACC_M) {
                         // قريب لكن الموقع غير دقيق: لا نصمت (عدم الصمت أهون من الصمت خارج المسجد)
@@ -148,7 +165,9 @@ final class SilentMode {
                         if ("extended".equals(mode)) {
                             // التمديد يجدّد سلسلة فحص الخروج (كانت تتوقف إن اقترب موعد الإرجاع القديم ثم مُدِّد)
                             // (إلا إن كان فحص الخروج ينتظر التأكد بعد دقيقة: لا نؤجّله ثلاث دقائق)
-                            if (!c.getSharedPreferences(PREFS, 0).getBoolean("awayOnce", false)) scheduleLeave(c, LEAVE_EVERY_MS);
+                            // وأنت داخل المسجد: تُلغى أي قراءة «بعيد» سابقة
+                            c.getSharedPreferences(PREFS, 0).edit().remove("awayAt").apply();
+                            scheduleLeave(c, LEAVE_EVERY_MS);
                             r = result("extended", d, acc, null, background);
                             r.put("until", c.getSharedPreferences(PREFS, 0).getLong("until", 0));
                         } else {
@@ -225,15 +244,13 @@ final class SilentMode {
                     Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), Double.parseDouble(la), Double.parseDouble(ln), d);
                     leaveLog(c, d[0], acc);
                     // بعيد بوضوح: أكثر من 120 م، وحتى مع خطأ الموقع يبقى أبعد من 80 م
-                    boolean away = awayFrom(d[0], acc);
-                    if (away && sp.getBoolean("awayOnce", false)) {
-                        // ابتعد في فحصين متتاليين: خرج من المسجد
-                        sp.edit().remove("awayOnce").apply();
+                    boolean away = awayFrom(c, d[0], acc);
+                    if (confirmAway(sp, away)) {
+                        // ابتعد في فحصين متتاليين بينهما دقيقة تقريباً: خرج من المسجد
                         markLeft(c, d[0]);
                         restore(c, done);
                         return;
                     }
-                    sp.edit().putBoolean("awayOnce", away).apply();
                     // بعيد مرة واحدة: نتأكد بعد دقيقة، وإلا فبعد 3 دقائق
                     scheduleLeave(c, away ? 60_000L : LEAVE_EVERY_MS);
                 } else if (sp.contains("before")) {
@@ -440,7 +457,8 @@ final class SilentMode {
         }
         long until = System.currentTimeMillis() + Math.max(1, mins) * 60_000L;
         sp.edit().putInt("before", before).putInt("filter", filterBefore).putInt("ringVol", ringVol)
-            .putString("how", how).putLong("until", until).remove("awayOnce").apply();
+            .putString("how", how).putLong("until", until).remove("awayAt").remove("awayOnce")
+            .putLong("silAt", System.currentTimeMillis()).apply();
         scheduleRestore(c, until);
         scheduleLeave(c, LEAVE_EVERY_MS);
         return mode;
