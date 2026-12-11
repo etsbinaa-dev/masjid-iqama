@@ -152,6 +152,16 @@ public class IqamaAlarmPlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** موعد فحص الصامت القادم (أو التجهيز القادم قبل الصلاة). */
+    @PluginMethod
+    public void silentNext(PluginCall call) {
+        long[] n = IqamaAlarms.nextSilentInfo(getContext(), System.currentTimeMillis());
+        JSObject r = new JSObject();
+        r.put("at", n[0]);
+        r.put("plan", n[1] == 1);
+        call.resolve(r);
+    }
+
     /** آخر موقع أخذه الجوال في الخلفية. */
     @PluginMethod
     public void bgLastPos(PluginCall call) {

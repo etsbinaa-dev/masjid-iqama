@@ -106,6 +106,7 @@ final class SilentMode {
                         if (background && sp.contains("before") && d >= LEAVE_M && acc <= LEAVE_ACC_M && d - acc >= LEAVE_SURE_M) {
                             final JSONObject rr = r;
                             carryLeave(c, r);
+                            hist(c, new JSONObject().put("k", "s").put("o", "left").put("d", Math.round(d)).put("a", Math.round(acc)));
                             c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", r.toString()).apply();
                             markLeft(c, d);
                             restore(c, () -> { try { done.with(rr); } catch (Exception ignored) {} });
@@ -125,7 +126,8 @@ final class SilentMode {
                             .putString("silLng", String.valueOf(loc.getLongitude())).apply();
                         if ("extended".equals(mode)) {
                             // التمديد يجدّد سلسلة فحص الخروج (كانت تتوقف إن اقترب موعد الإرجاع القديم ثم مُدِّد)
-                            scheduleLeave(c, LEAVE_EVERY_MS);
+                            // (إلا إن كان فحص الخروج ينتظر التأكد بعد دقيقة: لا نؤجّله ثلاث دقائق)
+                            if (!c.getSharedPreferences(PREFS, 0).getBoolean("awayOnce", false)) scheduleLeave(c, LEAVE_EVERY_MS);
                             r = result("extended", d, acc, null, background);
                             r.put("until", c.getSharedPreferences(PREFS, 0).getLong("until", 0));
                         } else {

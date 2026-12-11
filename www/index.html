@@ -2902,7 +2902,8 @@ async function refreshSilentUi() {
     try { dnd = (await Alarm.dndStatus()).granted; } catch {}
     try { bg = (await Alarm.bgLocationStatus()).granted; } catch {}
     try { log = await Alarm.silentLog(); } catch {}
-    const nx = nextSilentCheck();
+    let nx = nextSilentCheck(), nxPlan = false;
+    try { const n = await Alarm.silentNext(); if (n && n.at > 0) { nx = new Date(n.at); nxPlan = !!n.plan; } } catch {}
     let excl = 0;
     if (silentV3) { try { excl = (await Alarm.silentExclusions()).count || 0; } catch {} }
     let plan = "", hist = "";
@@ -2914,7 +2915,7 @@ async function refreshSilentUi() {
       const line = e => {
         const t = new Date(e.at).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
         const dd = e.d >= 0 ? ` (أقرب مسجد ${e.d} م${e.a > 0 ? ` ± ${e.a}` : ""})` : "";
-        const x = e.k === "s" ? `${e.t ? "اختبار" : "فحص صامت"}: ${so[e.o] || e.o}${dd}`
+        const x = e.k === "s" ? `${e.t ? "اختبار" : "فحص صامت"}: ${e.o === "left" ? "خرجت من المسجد فرجع الصوت" : so[e.o] || e.o}${dd}`
           : e.k === "p" ? `تخطيط ${pn[e.p] || ""}: ${e.o === "ok" || e.o === "oldloc" ? `${e.n} من أوقات الإقامة، أقرب مسجد ${e.d} م${e.o === "oldloc" ? " (آخر موقع معروف)" : ""}` : (so[e.o] || e.o)}`
           : e.k === "l" ? `فحص خروج: ${e.d >= 0 ? `${e.d} م من مكان الصمت ± ${e.a}` : "تعذّر الموقع"}`
           : e.k === "r" ? (e.ok ? "رجع الصوت" : "لم يرجع الصوت") : "";
@@ -2938,7 +2939,7 @@ async function refreshSilentUi() {
     const mark = ok => ok ? '<span class="ok">✓</span>' : '<span class="no">✗</span>';
     $("silentStat").innerHTML = `${mark(dnd)} إذن «عدم الإزعاج» ${dnd ? "" : "(دونه: اهتزاز فقط)"}<br>
       ${mark(bg)} الموقع «طوال الوقت» ${bg ? "" : "(دونه لا يعمل والتطبيق مغلق)"}<br>
-      <b>الفحص القادم:</b> ${nx ? nx.toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" }) : "—"}<br>
+      <b>${nxPlan ? "التجهيز القادم قبل الصلاة" : "الفحص القادم"}:</b> ${nx ? nx.toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" }) : "—"}<br>
       <b>آخر نتيجة:</b> ${escapeHtml(silentOutcome(log))}${plan}${hist}` +
       (excl ? `<br><b>أماكن لا يصمت فيها:</b> ${excl} (من زر «لست في المسجد») <button class="linkBtn" id="exclClear">مسحها</button>` : "");
   }

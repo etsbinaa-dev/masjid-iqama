@@ -142,17 +142,25 @@ public final class IqamaAlarms {
 
     /** موعد أقرب فحص «صامت في المسجد» قادم، أو -1 إن كان الصامت متوقفاً (لودجت الصامت). */
     static long nextSilentAt(Context c, long now) {
+        return nextSilentInfo(c, now)[0];
+    }
+
+    /**
+     * {موعد, 1 إن كان «تجهيزاً» قبل الصلاة لا فحص صامت}. فحص الصامت المجدول من آخر تجهيز يُقدَّم،
+     * وإلا فأقرب تجهيز (حين لا فحص مجدولاً بعد لهذه الصلاة). -1 = الصامت متوقف.
+     */
+    static long[] nextSilentInfo(Context c, long now) {
+        long dyn = SilentPlan.nextDyn(c, now);
+        if (dyn > 0) return new long[] {dyn, 0};
         JSONArray alarms = load(c);
-        long best = -1;
+        long best = -1, plan = 0;
         for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);
             if (a == null || !(a.optBoolean("silent", false) || a.optBoolean("silentPlan", false))) continue;
             long t = nextTime(a.optInt("hour"), a.optInt("minute"), a.optInt("weekday", 0), now);
-            if (best < 0 || t < best) best = t;
+            if (best < 0 || t < best) { best = t; plan = a.optBoolean("silentPlan", false) ? 1 : 0; }
         }
-        long dyn = SilentPlan.nextDyn(c, now);
-        if (dyn > 0 && (best < 0 || dyn < best)) best = dyn;
-        return best;
+        return new long[] {best, plan};
     }
 
     /** التنبيه المحفوظ بهذا الرقم (أو null). */
