@@ -1,0 +1,116 @@
+package org.masjid.iqama;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.location.Location;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import androidx.core.content.ContextCompat;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * أخذ الموقع لكل الفحوص (اختيار المسجد، الصامت، فاتتك الجماعة) في مكان واحد:
+ * نطلب الشبكة وGPS والمدمج معاً ونأخذ الأدق، ونتوقف فوراً إن جاء موقع دقيق بما يكفي،
+ * وإلا فبعد مهلة؛ وإن لم يأتِ شيء فآخر موقع معروف حديث. cb يُستدعى مرة واحدة دائماً.
+ */
+final class Locator {
+
+    interface Cb { void on(Location loc, String src); }
+
+    private Locator() {}
+
+    static float acc(Location l) {
+        return l.hasAccuracy() ? l.getAccuracy() : 9999f;
+    }
+
+    /** waitMs: أقصى انتظار. goodAcc: دقة كافية للتوقف فوراً. maxAgeMs: أقدم عمر مقبول لآخر موقع معروف. */
+    @SuppressLint("MissingPermission")
+    static void get(Context c, long waitMs, float goodAcc, long maxAgeMs, Cb cb) {
+        LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null) {
+            cb.on(null, null);
+            return;
+        }
+        final boolean[] fired = { false };
+        final Location[] best = { null };
+        final String[] bestSrc = { null };
+        final int[] pending = { 0 };
+        final List<CancellationSignal> signals = new ArrayList<>();
+        Runnable finish = () -> {
+            synchronized (fired) {
+                if (fired[0]) return;
+                fired[0] = true;
+            }
+            for (CancellationSignal cs : signals) try { cs.cancel(); } catch (Exception ignored) {}
+            Location loc = best[0];
+            String src = bestSrc[0];
+            if (loc == null) {
+                loc = lastKnown(lm, maxAgeMs);
+                src = loc == null ? null : "last";
+            }
+            // آخر موقع في الخلفية: تبدأ به الشاشة عند فتح التطبيق
+            if (loc != null && acc(loc) <= 300) SilentMode.savePos(c, loc);
+            cb.on(loc, src);
+        };
+        boolean net = false, gps = false;
+        try {
+            net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+            gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        } catch (Exception ignored) {
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (!net && !gps)) {
+            finish.run();
+            return;
+        }
+        List<String> providers = new ArrayList<>();
+        if (net) providers.add(LocationManager.NETWORK_PROVIDER);
+        if (gps) providers.add(LocationManager.GPS_PROVIDER);
+        // المزوّد «المدمج» في أندرويد 12+: يجمع GPS والواي فاي والأبراج (أدق داخل المباني)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try {
+            if (lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) providers.add(LocationManager.FUSED_PROVIDER);
+        } catch (Exception ignored) {}
+        pending[0] = providers.size();
+        for (String p : providers) {
+            CancellationSignal cs = new CancellationSignal();
+            signals.add(cs);
+            final String src = LocationManager.GPS_PROVIDER.equals(p) ? "gps" : LocationManager.NETWORK_PROVIDER.equals(p) ? "net" : "fused";
+            try {
+                lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
+                    boolean go;
+                    synchronized (fired) {
+                        if (fired[0]) return;
+                        if (l != null && (best[0] == null || acc(l) < acc(best[0]))) {
+                            best[0] = l;
+                            bestSrc[0] = src;
+                        }
+                        go = (l != null && acc(l) <= goodAcc) | --pending[0] <= 0;
+                    }
+                    if (go) finish.run();
+                });
+            } catch (Exception e) {
+                boolean last;
+                synchronized (fired) { last = --pending[0] <= 0; }
+                if (last) finish.run();
+            }
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(finish, waitMs);
+    }
+
+    @SuppressLint("MissingPermission")
+    private static Location lastKnown(LocationManager lm, long maxAgeMs) {
+        Location best = null;
+        try {
+            for (String p : lm.getProviders(true)) {
+                Location l = lm.getLastKnownLocation(p);
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            }
+        } catch (SecurityException ignored) {
+        }
+        if (best == null || System.currentTimeMillis() - best.getTime() > maxAgeMs) return null;
+        return best;
+    }
+}

@@ -31,7 +31,8 @@ import org.json.JSONObject;
 final class MissCheck {
 
     private static final String CH = "iqama_miss";
-    private static final int NOTIF_ID = 3990;
+    // (كان 3990 مثل إشعار «الجوال صامت»: فكان أحدهما يمحو الآخر)
+    private static final int NOTIF_ID = 3995;
     private static final float IN_MOSQUE_M = 100f, MAX_KM = 3f, MAX_ACC = 150f;
     private static final int MIN_LEFT = 3;
     private static final long WAIT_MS = 15000, MAX_AGE_MS = 2 * 60_000L;
@@ -146,72 +147,9 @@ final class MissCheck {
     // ---------- الموقع: GPS والشبكة والمدمج معاً، ونأخذ الأدق خلال 15 ثانية ----------
     interface Got { void on(Location l); }
 
-    @SuppressLint("MissingPermission")
     private static void locate(Context c, Got cb) {
         if (!LocationCheck.allowed(c)) { cb.on(null); return; }
-        LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-        if (lm == null) { cb.on(null); return; }
-        final boolean[] done = { false };
-        final Location[] best = { null };
-        final int[] pending = { 0 };
-        final java.util.List<CancellationSignal> signals = new java.util.ArrayList<>();
-        Runnable finish = () -> {
-            synchronized (done) {
-                if (done[0]) return;
-                done[0] = true;
-            }
-            for (CancellationSignal s : signals) try { s.cancel(); } catch (Exception ignored) {}
-            Location l = best[0] != null ? best[0] : lastKnown(lm);
-            cb.on(l);
-        };
-        boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-        boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (!net && !gps)) { finish.run(); return; }
-        java.util.List<String> providers = new java.util.ArrayList<>();
-        if (net) providers.add(LocationManager.NETWORK_PROVIDER);
-        if (gps) providers.add(LocationManager.GPS_PROVIDER);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try {
-            if (lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) providers.add(LocationManager.FUSED_PROVIDER);
-        } catch (Exception ignored) {}
-        pending[0] = providers.size();
-        for (String p : providers) {
-            CancellationSignal cs = new CancellationSignal();
-            signals.add(cs);
-            try {
-                lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
-                    boolean go;
-                    synchronized (done) {
-                        if (done[0]) return;
-                        if (l != null && (best[0] == null || acc(l) < acc(best[0]))) best[0] = l;
-                        go = (l != null && acc(l) <= GOOD_ACC) || --pending[0] <= 0;
-                    }
-                    if (go) finish.run();
-                });
-            } catch (Exception e) {
-                boolean last;
-                synchronized (done) { last = --pending[0] <= 0; }
-                if (last) finish.run();
-            }
-        }
-        new Handler(Looper.getMainLooper()).postDelayed(finish, WAIT_MS);
-    }
-
-    private static float acc(Location l) {
-        return l.hasAccuracy() ? l.getAccuracy() : 9999f;
-    }
-
-    @SuppressLint("MissingPermission")
-    private static Location lastKnown(LocationManager lm) {
-        Location best = null;
-        try {
-            for (String p : lm.getProviders(true)) {
-                Location l = lm.getLastKnownLocation(p);
-                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
-            }
-        } catch (SecurityException ignored) {
-        }
-        if (best == null || System.currentTimeMillis() - best.getTime() > MAX_AGE_MS) return null;
-        return best;
+        Locator.get(c, WAIT_MS, GOOD_ACC, MAX_AGE_MS, (l, src) -> cb.on(l));
     }
 
     /** آخر نتيجة (للتشخيص): sent، none، inMosque، far، notNow، noloc، weak، error؛ dist: بعد أقرب مسجد (أو المرسَل إليه، أو دقة الموقع). */

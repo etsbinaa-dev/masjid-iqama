@@ -2529,11 +2529,8 @@ function buildAutoPlan(alarms) {
   return { variants, checks };
 }
 
-// الصامت في المسجد: لكل وقت إقامة خمسة فحوص للموقع (قبلها بدقيقة، وبعدها بدقيقتين و5 و8 و12 دقيقة لمن يدخل متأخراً:
-// دخل مسجد الولي 8:33-8:35 وإقامته 8:30، فلم يره آخر فحص 8:35)،
-// يحمل كلٌّ منها مواقع المساجد التي تقام فيها الصلاة في ذلك الوقت؛ إن كان الجوال داخل أحدها يصمت silentMin دقيقة
-// (والفحص التالي لا يغيّر شيئاً لأن الجوال صامت أصلاً). نأخذ أقرب 80 مسجداً لآخر موقع (تتجدد كلما فُتح التطبيق).
-const SILENT_OFFSETS = [-1, 2, 5, 8, 12];
+// الصامت في المسجد: الجوال نفسه يجدول خمسة فحوص للموقع لكل إقامة قريبة منه (قبلها بدقيقة، وبعدها بدقيقتين و5 و8 و12 دقيقة
+// لمن يدخل متأخراً: دخل مسجد الولي 8:33-8:35 وإقامته 8:30، فلم يره آخر فحص 8:35)؛ إن كان داخل المسجد يصمت.
 // النظام الداخلي 35 فأحدث (silentV4): الصامت يتبع الموقع. نرسل جدولاً صغيراً لكل المساجد (المكان وأوقات الإقامة)،
 // ومعه «فحوص تخطيط» قبل كل صلاة: يأخذ الجوال موقعه ويجدول فحوص الصامت عند إقامات المساجد القريبة منه فقط.
 // صف الجدول: [lat, lng, fajr, dhuhr, asr, isha, jumuah, maghrib الأحد ... السبت] بالدقائق (-1 = لا وقت)
@@ -2572,34 +2569,11 @@ function buildSilentPlanV4() {
 }
 // ما يُرسل مع الجدولة للنظام الداخلي الجديد: جدول المساجد (فارغ إن كان الصامت متوقفاً) ومدة الصامت
 function silentExtra() {
-  if (!silentV4) return {};
   return { silentAll: settings.silentOn && silentSupported ? silentTable : [], silentMin: settings.silentMin };
 }
 function buildSilentPlan() {
   if (!settings.silentOn || !silentSupported) { silentTable = []; return []; }
-  if (silentV4) return buildSilentPlanV4();
-  const pool = allMosques().filter(hasPos);
-  if (here) pool.sort((a, b) => distKm(here, a) - distKm(here, b));
-  const groups = new Map();
-  const add = (wd, hhmmStr, m) => {
-    const [h, mi] = hhmmStr.split(":").map(Number);
-    for (const off of SILENT_OFFSETS) {
-      const t = ((h * 60 + mi + off) % 1440 + 1440) % 1440;
-      const k = wd + "|" + t + "|" + off;
-      if (!groups.has(k)) groups.set(k, { wd, t, off, mosques: [] });
-      groups.get(k).mosques.push([+m.lat.toFixed(5), +m.lng.toFixed(5)]);
-    }
-  };
-  const now = new Date();
-  for (const m of pool.slice(0, 80)) {
-    const P = m.prayers;
-    add(0, P[0].iqama, m); add(0, P[2].iqama, m); add(0, P[4].iqama, m);
-    [1, 2, 3, 4, 5, 7].forEach(d => add(d, P[1].iqama, m));   // الظهر عدا الجمعة
-    if (validTime(m.jumuah)) add(6, m.jumuah, m);
-    for (let k = 0; k < 7; k++) { const day = new Date(now); day.setDate(now.getDate() + k); add(day.getDay() + 1, maghribOn(m, day), m); }
-  }
-  return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: Math.max(g.off >= 8 ? 8 : 3, (settings.silentMin || 60) - g.off),
-    hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
+  return buildSilentPlanV4();
 }
 let silentSupported = false, silentLogOk = false, silentV3 = false, silentV4 = false;
 // «فاتتك الجماعة؟» والتطبيق مغلق (النظام الداخلي 25): لكل صلاة في الأسبوع، بعد إقامة كل مسجد بـ3 دقائق
@@ -2875,11 +2849,10 @@ function silentOutcome(r) {
     error: "حدث خطأ أثناء الفحص"
   }[r.outcome] || r.outcome;
   const t2 = v => new Date(v).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
-  const lv = r.lvAt ? ` · فحص الخروج (${r.lvN} مرة، آخره ${new Date(r.lvAt).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" })}): ${r.lvDist === -2 ? "لا إذن للموقع طوال الوقت" : r.lvDist < 0 ? "تعذّر الموقع" : `على بعد ${r.lvDist} م من مكان الصمت ± ${r.lvAcc} م`}` : "";
   const left = r.leftAt ? ` · خرجت من المسجد (ابتعدت ${r.leftDist} م)` : "";
   const back = r.restoredAt ? left + (r.restoreOk === false ? ` · ⚠ حاول إرجاع الصوت ${t2(r.restoredAt)} ولم يرجع${r.dbg ? ` (${r.dbg})` : ""}` : ` · رجع الصوت ${t2(r.restoredAt)}`)
     : r.outcome === "silenced" || r.outcome === "extended" ? " · لم يرجع الصوت بعد" : "";
-  return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${lv}${back}${r.notMosque ? " · ضغطت «لست في المسجد» فحُفظ المكان" : ""}`;
+  return `${r.test ? "اختبار" : "فحص"} ${when} — ${txt}${back}${r.notMosque ? " · ضغطت «لست في المسجد» فحُفظ المكان" : ""}`;
 }
 // موعد الفحص القادم من خطة الصامت
 function nextSilentCheck() {

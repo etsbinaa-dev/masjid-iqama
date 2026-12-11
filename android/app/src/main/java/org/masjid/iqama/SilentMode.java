@@ -105,7 +105,6 @@ final class SilentMode {
                         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
                         if (background && sp.contains("before") && d >= LEAVE_M && acc <= LEAVE_ACC_M && d - acc >= LEAVE_SURE_M) {
                             final JSONObject rr = r;
-                            carryLeave(c, r);
                             hist(c, new JSONObject().put("k", "s").put("o", "left").put("d", Math.round(d)).put("a", Math.round(acc)));
                             c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", r.toString()).apply();
                             markLeft(c, d);
@@ -144,57 +143,9 @@ final class SilentMode {
 
     interface Loc { void with(Location l); }
 
-    /** موقع حديث: نطلب الشبكة وGPS معاً ونأخذ الأدق (أو آخر موقع معروف حديث)، وcb يُستدعى مرة واحدة. */
-    @SuppressLint("MissingPermission")
+    /** موقع حديث (للصامت وفحص الخروج والتخطيط): من Locator، وcb يُستدعى مرة واحدة. */
     static void locate(Context c, LocationManager lm, Loc cb) {
-        final boolean[] fired = { false };
-        final Location[] best = { null };
-        final int[] pending = { 0 };
-        final java.util.List<CancellationSignal> signals = new java.util.ArrayList<>();
-        Loc got = loc -> {
-            synchronized (fired) {
-                if (fired[0]) return;
-                fired[0] = true;
-            }
-            for (CancellationSignal cs : signals) try { cs.cancel(); } catch (Exception ignored) {}
-            if (loc == null) loc = lastKnown(lm);
-            savePos(c, loc);
-            cb.with(loc);
-        };
-        boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-        boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (!net && !gps)) {
-            got.with(null);
-            return;
-        }
-        java.util.List<String> providers = new java.util.ArrayList<>();
-        if (net) providers.add(LocationManager.NETWORK_PROVIDER);
-        if (gps) providers.add(LocationManager.GPS_PROVIDER);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try {
-            if (lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) providers.add(LocationManager.FUSED_PROVIDER);
-        } catch (Exception ignored) {}
-        pending[0] = providers.size();
-        for (String p : providers) {
-            CancellationSignal cs = new CancellationSignal();
-            signals.add(cs);
-            try {
-                lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
-                    boolean good, last;
-                    synchronized (fired) {
-                        if (fired[0]) return;
-                        if (l != null && (best[0] == null || acc(l) < acc(best[0]))) best[0] = l;
-                        good = l != null && acc(l) <= GOOD_ACC_M;
-                        last = --pending[0] <= 0;
-                    }
-                    if (good || last) got.with(best[0]);
-                });
-            } catch (Exception e) {
-                boolean last;
-                synchronized (fired) { last = --pending[0] <= 0; }
-                if (last) got.with(best[0]);
-            }
-        }
-        new Handler(Looper.getMainLooper()).postDelayed(() -> got.with(best[0]), WAIT_MS);
+        Locator.get(c, WAIT_MS, GOOD_ACC_M, MAX_AGE_MS, (l, src) -> cb.with(l));
     }
 
     /** الخروج من المسجد: أثناء الصامت نفحص الموقع كل 3 دقائق، فإن ابتعد الجوال عن مكان الصمت يرجع الصوت فوراً. */
@@ -213,18 +164,6 @@ final class SilentMode {
         }
     }
 
-    /** فحوص الخروج في جلسة الصامت الحالية تبقى ظاهرة في «تشخيص» حتى لو جاء بعدها فحص إقامة. */
-    private static void carryLeave(Context c, JSONObject r) {
-        try {
-            JSONObject old = lastLog(c);
-            long silAt = c.getSharedPreferences(PREFS, 0).getLong("silAt", 0);
-            if (old.has("lvAt") && silAt > 0 && old.optLong("lvAt") >= silAt && !r.has("lvAt")) {
-                for (String k : new String[] {"lvAt", "lvDist", "lvAcc", "lvN"}) r.put(k, old.get(k));
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
     /** «خرجت من المسجد» تُحفظ مع آخر فحص لتظهر في «تشخيص». */
     private static void markLeft(Context c, float dist) {
         try {
@@ -236,19 +175,10 @@ final class SilentMode {
         }
     }
 
-    /** آخر فحص للخروج (للتشخيص): المسافة من مكان الصمت ودقة الموقع؛ -1 لا موقع، -2 لا إذن. */
+    /** فحص الخروج يُكتب في سجل آخر الفحوص: المسافة من مكان الصمت ودقة الموقع؛ -1 لا موقع، -2 لا إذن. */
     private static void leaveLog(Context c, float dist, float acc) {
         try {
             hist(c, new JSONObject().put("k", "l").put("d", Math.round(dist)).put("a", Math.round(acc)));
-        } catch (Exception ignored) {
-        }
-        try {
-            JSONObject l = lastLog(c);
-            l.put("lvAt", System.currentTimeMillis());
-            l.put("lvDist", Math.round(dist));
-            l.put("lvAcc", Math.round(acc));
-            l.put("lvN", l.optInt("lvN", 0) + 1);
-            c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", l.toString()).apply();
         } catch (Exception ignored) {
         }
     }
@@ -297,7 +227,7 @@ final class SilentMode {
     }
 
     private static float acc(Location l) {
-        return l.hasAccuracy() ? l.getAccuracy() : 9999f;
+        return Locator.acc(l);
     }
 
     /** هل هذا المكان من الأماكن التي قال صاحب الجوال إنها ليست مسجداً؟ */
@@ -407,7 +337,6 @@ final class SilentMode {
     }
 
     private static void finish(Context c, Done done, JSONObject r) {
-        carryLeave(c, r);
         try {
             hist(c, new JSONObject().put("k", "s").put("o", r.optString("outcome")).put("d", r.optInt("dist", -1))
                 .put("a", r.optInt("acc", -1)).put("t", r.optBoolean("test")));
@@ -426,20 +355,6 @@ final class SilentMode {
         } catch (Exception e) {
             return new JSONObject();
         }
-    }
-
-    @SuppressLint("MissingPermission")
-    private static Location lastKnown(LocationManager lm) {
-        Location best = null;
-        try {
-            for (String p : lm.getProviders(true)) {
-                Location l = lm.getLastKnownLocation(p);
-                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
-            }
-        } catch (SecurityException ignored) {
-        }
-        if (best == null || System.currentTimeMillis() - best.getTime() > MAX_AGE_MS) return null;
-        return best;
     }
 
     /** المسافة (م) إلى أقرب مسجد في القائمة، أو -1 إن كانت فارغة. */
@@ -502,8 +417,7 @@ final class SilentMode {
         }
         long until = System.currentTimeMillis() + Math.max(1, mins) * 60_000L;
         sp.edit().putInt("before", before).putInt("filter", filterBefore).putInt("ringVol", ringVol)
-            .putString("how", how).putLong("until", until).remove("awayOnce")
-            .putLong("silAt", System.currentTimeMillis()).apply();
+            .putString("how", how).putLong("until", until).remove("awayOnce").apply();
         scheduleRestore(c, until);
         scheduleLeave(c, LEAVE_EVERY_MS);
         return mode;

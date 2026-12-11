@@ -67,87 +67,17 @@ final class LocationCheck {
             pr.run();
             return;
         }
-        final boolean[] done = { false };
-        final Location[] best = { null };
-        final String[] bestSrc = { null };
-        final int[] pending = { 0 };
-        final java.util.List<CancellationSignal> signals = new java.util.ArrayList<>();
-        class Finish {
-            void with(Location loc, String src) {
-                synchronized (done) {
-                    if (done[0]) return;
-                    done[0] = true;
-                }
-                for (CancellationSignal s : signals) try { s.cancel(); } catch (Exception ignored) {}
-                try {
-                    if (loc == null) { loc = lastKnown(lm); src = "last"; }
-                    if (loc != null && (!loc.hasAccuracy() || loc.getAccuracy() <= MAX_ACC)) SilentMode.savePos(c, loc);
-                    if (loc == null) log(c, slot, "noloc", null, -1, null);
-                    else if (loc.hasAccuracy() && loc.getAccuracy() > MAX_ACC) log(c, slot, "weak", loc, -1, src);
-                    else apply(c, slot, loc, src);
-                } catch (Exception e) {
-                    log(c, slot, "error", null, -1, null);
-                } finally {
-                    pr.run();
-                }
-            }
-        }
-        Finish finish = new Finish();
-        boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-        boolean gps = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || (!net && !gps)) {
-            finish.with(null, null);
-            return;
-        }
-        Handler handler = new Handler(Looper.getMainLooper());
-        java.util.List<String> providers = new java.util.ArrayList<>();
-        if (net) providers.add(LocationManager.NETWORK_PROVIDER);
-        if (gps) providers.add(LocationManager.GPS_PROVIDER);
-        // المزوّد «المدمج» في أندرويد 12+: يجمع GPS والواي فاي والأبراج (أدق داخل المباني)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try {
-            if (lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) providers.add(LocationManager.FUSED_PROVIDER);
-        } catch (Exception ignored) {}
-        pending[0] = providers.size();
-        for (String p : providers) {
-            CancellationSignal cs = new CancellationSignal();
-            signals.add(cs);
-            final String src = LocationManager.GPS_PROVIDER.equals(p) ? "gps" : LocationManager.NETWORK_PROVIDER.equals(p) ? "net" : "fused";
+        Locator.get(c, WAIT_MS, GOOD_ACC, MAX_AGE_MS, (loc, src) -> {
             try {
-                lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
-                    boolean good, last;
-                    synchronized (done) {
-                        if (done[0]) return;
-                        if (l != null && (best[0] == null || acc(l) < acc(best[0]))) { best[0] = l; bestSrc[0] = src; }
-                        good = l != null && acc(l) <= GOOD_ACC;
-                        last = --pending[0] <= 0;
-                    }
-                    if (good || last) finish.with(best[0], bestSrc[0]);
-                });
+                if (loc == null) log(c, slot, "noloc", null, -1, null);
+                else if (loc.hasAccuracy() && loc.getAccuracy() > MAX_ACC) log(c, slot, "weak", loc, -1, src);
+                else apply(c, slot, loc, src);
             } catch (Exception e) {
-                boolean last;
-                synchronized (done) { last = --pending[0] <= 0; }
-                if (last) finish.with(best[0], bestSrc[0]);
+                log(c, slot, "error", null, -1, null);
+            } finally {
+                pr.run();
             }
-        }
-        handler.postDelayed(() -> finish.with(best[0], bestSrc[0]), WAIT_MS);
-    }
-
-    private static float acc(Location l) {
-        return l.hasAccuracy() ? l.getAccuracy() : 9999f;
-    }
-
-    @SuppressLint("MissingPermission")
-    private static Location lastKnown(LocationManager lm) {
-        Location best = null;
-        try {
-            for (String p : lm.getProviders(true)) {
-                Location l = lm.getLastKnownLocation(p);
-                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
-            }
-        } catch (SecurityException ignored) {
-        }
-        if (best == null || System.currentTimeMillis() - best.getTime() > MAX_AGE_MS) return null;
-        return best;
+        });
     }
 
     /** يختار أقرب مسجد ويضبط تنبيه هذه الصلاة على وقته. */
