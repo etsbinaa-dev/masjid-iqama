@@ -101,15 +101,29 @@ final class SilentMode {
                         int aid = a.optInt("id", -1);
                         if (background && !c.getSharedPreferences(PREFS, 0).contains("before")
                                 && aid >= SilentPlan.DYN_FIRST && aid < SilentPlan.DYN_FIRST + SilentPlan.DYN_MAX) SilentPlan.replan(c, loc);
-                        // فحص بعد الإقامة وجدك بعيداً عن المسجد بوضوح والجوال صامت منّا: خرجت، نرجع الصوت الآن
+                        // فحص بعد الإقامة والجوال صامت منّا: نقيس بُعدك عن مكان الصمت نفسه (لا عن مساجد هذا الفحص، فقد تكون
+                        // مساجد أخرى بعيدة إقامتها في وقت آخر: كان يظنّك ابتعدت 2.6 كم فأرجع الصوت وأنت في المسجد).
+                        // بعيد بوضوح مرتين متتاليتين (هذا الفحص أو فحص الخروج) = خرجت
                         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
-                        if (background && sp.contains("before") && d >= LEAVE_M && acc <= LEAVE_ACC_M && d - acc >= LEAVE_SURE_M) {
-                            final JSONObject rr = r;
-                            hist(c, new JSONObject().put("k", "s").put("o", "left").put("d", Math.round(d)).put("a", Math.round(acc)));
-                            c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", r.toString()).apply();
-                            markLeft(c, d);
-                            restore(c, () -> { try { done.with(rr); } catch (Exception ignored) {} });
-                            return;
+                        String sla = sp.getString("silLat", null), sln = sp.getString("silLng", null);
+                        if (background && sp.contains("before") && sla != null && sln != null && acc <= LEAVE_ACC_M) {
+                            float[] ds = new float[1];
+                            Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), Double.parseDouble(sla), Double.parseDouble(sln), ds);
+                            boolean away = ds[0] >= LEAVE_M && ds[0] - acc >= LEAVE_SURE_M;
+                            if (away && sp.getBoolean("awayOnce", false)) {
+                                sp.edit().remove("awayOnce").apply();
+                                final JSONObject rr = r;
+                                hist(c, new JSONObject().put("k", "s").put("o", "left").put("d", Math.round(ds[0])).put("a", Math.round(acc)));
+                                sp.edit().putString("lastLog", r.toString()).apply();
+                                markLeft(c, ds[0]);
+                                restore(c, () -> { try { done.with(rr); } catch (Exception ignored) {} });
+                                return;
+                            }
+                            if (away) {
+                                // بعيد مرة: نتأكد بعد دقيقة بفحص الخروج
+                                sp.edit().putBoolean("awayOnce", true).apply();
+                                scheduleLeave(c, 60_000L);
+                            }
                         }
                     } else if (acc > MAX_ACC_M) {
                         // قريب لكن الموقع غير دقيق: لا نصمت (عدم الصمت أهون من الصمت خارج المسجد)
@@ -137,6 +151,7 @@ final class SilentMode {
             } catch (Exception e) {
                 r = result("error", -1, -1, null, background);
             }
+            try { if (a.has("iq")) r.put("iq", a.optInt("iq")); } catch (Exception ignored) {}
             finish(c, done, r);
         });
     }
@@ -339,7 +354,7 @@ final class SilentMode {
     private static void finish(Context c, Done done, JSONObject r) {
         try {
             hist(c, new JSONObject().put("k", "s").put("o", r.optString("outcome")).put("d", r.optInt("dist", -1))
-                .put("a", r.optInt("acc", -1)).put("t", r.optBoolean("test")));
+                .put("a", r.optInt("acc", -1)).put("t", r.optBoolean("test")).put("q", r.optInt("iq", -1)));
         } catch (Exception ignored) {
         }
         c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", r.toString()).apply();

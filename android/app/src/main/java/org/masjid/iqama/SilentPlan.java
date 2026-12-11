@@ -171,6 +171,7 @@ final class SilentPlan {
                     a.put("repeat", false);
                     a.put("mins", leave ? Math.max(8, cap - Math.max(0, off)) : Math.max(off >= 8 ? 8 : 3, silentMin - off));
                     a.put("untilLeave", leave);
+                    a.put("iq", iq);
                     a.put("mosques", mosques);
                     IqamaAlarms.setAlarm(c, a, ms);
                     ids.put(id);
