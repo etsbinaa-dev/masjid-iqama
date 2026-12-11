@@ -22,8 +22,8 @@ final class SilentPlan {
 
     private static final String PREFS = "iqama_silent";
     private static final int[] OFFSETS = {-1, 2, 5, 8, 12};
-    private static final float NEAR_PLAN_M = 3000f;   // المساجد القريبة منك وقت التخطيط
-    private static final int MAX_NEAR = 30;
+    private static final float NEAR_PLAN_M = 4000f;   // المساجد القريبة منك وقت التخطيط
+    private static final int MAX_NEAR = 40;
     static final int DYN_FIRST = 3000, DYN_MAX = 300;
 
     private SilentPlan() {}
@@ -91,11 +91,35 @@ final class SilentPlan {
         });
     }
 
+    /**
+     * فحص صامت وجدك بعيداً عن المساجد المجهّزة (انتقلت إلى حيّ آخر بعد التخطيط): نعيد التخطيط فوراً من موقعك الآن،
+     * بلا طلب موقع جديد. (الخلل: خُطّط والجوال قرب مسجد الفرقان، ثم ذهب إلى مسجد الدهاه للجمعة فلم يُجهَّز له فحص)
+     */
+    static void replan(Context c, Location loc) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        long now = System.currentTimeMillis();
+        if (!sp.contains("planPrayer") || sp.getInt("planDay", -1) != dayKey() || now - sp.getLong("replanAt", 0) < 2 * 60_000L) return;
+        sp.edit().putLong("replanAt", now).apply();
+        try {
+            plan(c, sp.getInt("planPrayer", 0), loc.getLatitude(), loc.getLongitude(), false);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static int dayKey() {
+        Calendar cal = Calendar.getInstance();
+        return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR);
+    }
+
     private static void plan(Context c, int p, double lat, double lng, boolean oldLoc) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
         int silentMin = sp.getInt("silentMin", 15);
+        // 0 = «حتى أخرج من المسجد»: حدّ أقصى للاحتياط ساعة، والجمعة ساعة ونصف
+        boolean leave = silentMin <= 0;
         Calendar cal = Calendar.getInstance();
         int wd = cal.get(Calendar.DAY_OF_WEEK);
+        int cap = p == 1 && wd == Calendar.FRIDAY ? 90 : 60;
+        sp.edit().putInt("planPrayer", p).putInt("planDay", dayKey()).apply();
         long now = System.currentTimeMillis();
         int nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
         JSONArray t = table(c);
@@ -145,7 +169,8 @@ final class SilentPlan {
                     a.put("id", id);
                     a.put("silent", true);
                     a.put("repeat", false);
-                    a.put("mins", Math.max(off >= 8 ? 8 : 3, silentMin - off));
+                    a.put("mins", leave ? Math.max(8, cap - Math.max(0, off)) : Math.max(off >= 8 ? 8 : 3, silentMin - off));
+                    a.put("untilLeave", leave);
                     a.put("mosques", mosques);
                     IqamaAlarms.setAlarm(c, a, ms);
                     ids.put(id);

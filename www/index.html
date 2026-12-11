@@ -715,6 +715,7 @@
           <option value="10">10 دقائق</option>
           <option value="15">15 دقيقة</option>
           <option value="20">20 دقيقة</option>
+          <option value="0" id="silentLeaveOpt" hidden>حتى أخرج من المسجد</option>
         </select>
       </label>
     </div>
@@ -932,7 +933,7 @@ if (settings.snoozeMin === undefined) settings.snoozeMin = 5;
 if (settings.silentOn === undefined) settings.silentOn = false;
 // المدة الافتراضية 15 دقيقة: بعض المساجد ينتظر الإمام 5 دقائق بعد الإقامة إن تأخر.
 // من كان على 10 (الافتراضي القديم) ينتقل مرة واحدة إلى 15، ويبقى حراً في تغييرها بعد ذلك
-if (!settings.silentMin) settings.silentMin = 15;
+if (settings.silentMin == null) settings.silentMin = 15;
 if (!settings.silentMin15) { if (settings.silentMin === 10) settings.silentMin = 15; settings.silentMin15 = true; store.set("settings", settings); }
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
@@ -2560,10 +2561,10 @@ function buildSilentPlanV4() {
     for (const wd of (p === 1 || p === 3) ? [1, 2, 3, 4, 5, 6, 7] : [0]) {
       const ts = table.map(r => p === 0 ? r[2] : p === 1 ? (wd === 6 ? r[6] : r[3]) : p === 2 ? r[4] : p === 3 ? r[6 + wd] : r[5]).filter(t => t >= 0);
       if (!ts.length) continue;
-      // من قبل أبكر إقامة بنصف ساعة إلى قبيل آخرها، حتى 5 فحوص (من تنقّل بعد فحص يُعاد التخطيط له في التالي)
+      // من قبل أبكر إقامة بنصف ساعة إلى قبيل آخرها، حتى 8 فحوص (من تنقّل بعد فحص يُعاد التخطيط له في التالي)
       const lo = Math.max(0, Math.min(...ts) - 30), hi = Math.max(lo, Math.max(...ts) - 5);
-      const step = Math.max(20, (hi - lo) / 4), pts = [];
-      for (let t = lo; pts.length < 5; t += step) { pts.push(Math.round(Math.min(t, hi))); if (t >= hi) break; }
+      const step = Math.max(15, (hi - lo) / 7), pts = [];
+      for (let t = lo; pts.length < 8; t += step) { pts.push(Math.round(Math.min(t, hi))); if (t >= hi) break; }
       for (const t of [...new Set(pts)]) items.push({ id: id++, silentPlan: true, prayer: p, hour: Math.floor(t / 60), minute: t % 60, weekday: wd });
     }
   }
@@ -2597,7 +2598,7 @@ function buildSilentPlan() {
     if (validTime(m.jumuah)) add(6, m.jumuah, m);
     for (let k = 0; k < 7; k++) { const day = new Date(now); day.setDate(now.getDate() + k); add(day.getDay() + 1, maghribOn(m, day), m); }
   }
-  return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: Math.max(g.off >= 8 ? 8 : 3, settings.silentMin - g.off),
+  return [...groups.values()].slice(0, 300).map((g, i) => ({ id: 3000 + i, silent: true, mins: Math.max(g.off >= 8 ? 8 : 3, (settings.silentMin || 60) - g.off),
     hour: Math.floor(g.t / 60), minute: g.t % 60, weekday: g.wd, mosques: g.mosques }));
 }
 let silentSupported = false, silentLogOk = false, silentV3 = false, silentV4 = false;
@@ -2646,7 +2647,7 @@ let silentNow = false;
 async function refreshSilentNow() {
   let on = false;
   if (silentSupported && settings.silentOn && silentLogOk) {
-    try { const r = await Alarm.silentLog(); on = !!(r && r.outcome === "silenced" && !r.restoredAt && Date.now() - r.at < 40 * 60000); } catch {}
+    try { const r = await Alarm.silentLog(); on = !!(r && (r.outcome === "silenced" || r.outcome === "extended") && !r.restoredAt && Date.now() - r.at < 100 * 60000); } catch {}
   }
   if (on !== silentNow) { silentNow = on; render(); }
 }
@@ -2827,6 +2828,8 @@ if (Alarm) Alarm.features().then(f => {
   silentLogOk = !!(f && f.silentLog);
   silentV3 = !!(f && f.silentV3);
   silentV4 = !!(f && f.silentV4);
+  // «حتى أخرج من المسجد» يحتاج النظام الداخلي 36 (التخطيط الجديد مع فحص الخروج)
+  $("silentLeaveOpt").hidden = !(f && f.silentLeave);
   missOk = !!(f && f.miss); $("missRow").hidden = !missOk;
   missLogOk = !!(f && f.missLog); refreshMissStat();
   bgLogOk = !!(f && f.bgLog); refreshBgStat();

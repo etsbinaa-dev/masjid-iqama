@@ -147,6 +147,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("miss", true);
         r.put("missLog", true);
         r.put("silentV4", true);
+        r.put("silentLeave", true);
         call.resolve(r);
     }
 

@@ -97,6 +97,10 @@ final class SilentMode {
                     float d = nearest(loc, a.optJSONArray("mosques"));
                     if (d < 0 || d > NEAR_M) {
                         r = result("far", d, acc, null, background);
+                        // فحص من التخطيط وجدك بعيداً: ربما انتقلت إلى حيّ آخر، فنعيد التخطيط من موقعك الآن
+                        int aid = a.optInt("id", -1);
+                        if (background && !c.getSharedPreferences(PREFS, 0).contains("before")
+                                && aid >= SilentPlan.DYN_FIRST && aid < SilentPlan.DYN_FIRST + SilentPlan.DYN_MAX) SilentPlan.replan(c, loc);
                         // فحص بعد الإقامة وجدك بعيداً عن المسجد بوضوح والجوال صامت منّا: خرجت، نرجع الصوت الآن
                         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
                         if (background && sp.contains("before") && d >= LEAVE_M && acc <= LEAVE_ACC_M && d - acc >= LEAVE_SURE_M) {
@@ -113,6 +117,8 @@ final class SilentMode {
                     } else if (background && excluded(c, loc)) {
                         r = result("excluded", d, acc, null, background);
                     } else {
+                        SharedPreferences sp0 = c.getSharedPreferences(PREFS, 0);
+                        if (!sp0.contains("before")) sp0.edit().putBoolean("untilLeave", a.optBoolean("untilLeave", false)).apply();
                         String mode = silence(c, a.optInt("mins", 10));
                         if (mode != null && !"extended".equals(mode)) c.getSharedPreferences(PREFS, 0).edit()
                             .putString("silLat", String.valueOf(loc.getLatitude()))
@@ -481,7 +487,8 @@ final class SilentMode {
             NotificationCompat.Builder b = new NotificationCompat.Builder(c, CH_ON)
                 .setSmallIcon(R.drawable.ic_stat_iqama)
                 .setContentTitle("🔕 الجوال صامت في المسجد")
-                .setContentText("يرجع الصوت وحده " + t)
+                .setContentText(c.getSharedPreferences(PREFS, 0).getBoolean("untilLeave", false)
+                    ? "يرجع الصوت عند خروجك من المسجد (أو " + t + " على الأكثر)" : "يرجع الصوت وحده " + t)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
