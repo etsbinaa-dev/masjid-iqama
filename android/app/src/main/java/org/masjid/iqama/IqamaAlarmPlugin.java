@@ -148,6 +148,25 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("missLog", true);
         r.put("silentV4", true);
         r.put("silentLeave", true);
+        r.put("bgPos", true);
+        call.resolve(r);
+    }
+
+    /** آخر موقع أخذه الجوال في الخلفية. */
+    @PluginMethod
+    public void bgLastPos(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(SilentMode.lastPos(getContext())));
+        } catch (Exception e) {
+            call.resolve(new JSObject());
+        }
+    }
+
+    /** سجل آخر أحداث الصامت. */
+    @PluginMethod
+    public void silentHistory(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("items", SilentMode.history(getContext()).toString());
         call.resolve(r);
     }
 

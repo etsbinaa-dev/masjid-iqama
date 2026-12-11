@@ -156,6 +156,7 @@ final class SilentMode {
             }
             for (CancellationSignal cs : signals) try { cs.cancel(); } catch (Exception ignored) {}
             if (loc == null) loc = lastKnown(lm);
+            savePos(c, loc);
             cb.with(loc);
         };
         boolean net = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
@@ -235,6 +236,10 @@ final class SilentMode {
 
     /** آخر فحص للخروج (للتشخيص): المسافة من مكان الصمت ودقة الموقع؛ -1 لا موقع، -2 لا إذن. */
     private static void leaveLog(Context c, float dist, float acc) {
+        try {
+            hist(c, new JSONObject().put("k", "l").put("d", Math.round(dist)).put("a", Math.round(acc)));
+        } catch (Exception ignored) {
+        }
         try {
             JSONObject l = lastLog(c);
             l.put("lvAt", System.currentTimeMillis());
@@ -355,8 +360,57 @@ final class SilentMode {
         return r;
     }
 
+    /** آخر موقع أخذه الجوال في الخلفية: تعرض به الشاشة المسجد الصحيح فور فتح التطبيق. */
+    static void savePos(Context c, Location l) {
+        if (l == null) return;
+        c.getSharedPreferences(PREFS, 0).edit()
+            .putString("bgLat", String.valueOf(l.getLatitude())).putString("bgLng", String.valueOf(l.getLongitude()))
+            .putLong("bgAt", System.currentTimeMillis()).putInt("bgAcc", Math.round(acc(l))).apply();
+    }
+
+    static JSONObject lastPos(Context c) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        JSONObject r = new JSONObject();
+        try {
+            if (sp.contains("bgAt")) {
+                r.put("lat", Double.parseDouble(sp.getString("bgLat", "0")));
+                r.put("lng", Double.parseDouble(sp.getString("bgLng", "0")));
+                r.put("at", sp.getLong("bgAt", 0));
+                r.put("acc", sp.getInt("bgAcc", 9999));
+            }
+        } catch (Exception ignored) {
+        }
+        return r;
+    }
+
+    /** سجل آخر 15 حدثاً للصامت (فحص، تخطيط، فحص خروج، إرجاع) ليظهر في «تشخيص». */
+    static void hist(Context c, JSONObject e) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        try {
+            JSONArray h = new JSONArray(sp.getString("hist", "[]")), out = new JSONArray();
+            for (int i = Math.max(0, h.length() - 14); i < h.length(); i++) out.put(h.get(i));
+            e.put("at", System.currentTimeMillis());
+            out.put(e);
+            sp.edit().putString("hist", out.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    static JSONArray history(Context c) {
+        try {
+            return new JSONArray(c.getSharedPreferences(PREFS, 0).getString("hist", "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
     private static void finish(Context c, Done done, JSONObject r) {
         carryLeave(c, r);
+        try {
+            hist(c, new JSONObject().put("k", "s").put("o", r.optString("outcome")).put("d", r.optInt("dist", -1))
+                .put("a", r.optInt("acc", -1)).put("t", r.optBoolean("test")));
+        } catch (Exception ignored) {
+        }
         c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", r.toString()).apply();
         try {
             done.with(r);
@@ -617,6 +671,7 @@ final class SilentMode {
             JSONObject l = lastLog(c);
             l.put("restoredAt", System.currentTimeMillis());
             l.put("restoreOk", ok);
+            hist(c, new JSONObject().put("k", "r").put("ok", ok));
             l.put("dbg", dbg + " · r" + sp.getInt("tgtRinger", -1) + "→" + ringerNow + " f" + sp.getInt("tgtFilter", -1) + "→" + filterNow);
             sp.edit().putString("lastLog", l.toString()).apply();
         } catch (Exception ignored) {

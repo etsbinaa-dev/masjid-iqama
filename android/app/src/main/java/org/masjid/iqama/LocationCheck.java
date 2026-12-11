@@ -81,6 +81,7 @@ final class LocationCheck {
                 for (CancellationSignal s : signals) try { s.cancel(); } catch (Exception ignored) {}
                 try {
                     if (loc == null) { loc = lastKnown(lm); src = "last"; }
+                    if (loc != null && (!loc.hasAccuracy() || loc.getAccuracy() <= MAX_ACC)) SilentMode.savePos(c, loc);
                     if (loc == null) log(c, slot, "noloc", null, -1, null);
                     else if (loc.hasAccuracy() && loc.getAccuracy() > MAX_ACC) log(c, slot, "weak", loc, -1, src);
                     else apply(c, slot, loc, src);

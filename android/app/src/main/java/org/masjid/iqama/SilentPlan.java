@@ -217,6 +217,7 @@ final class SilentPlan {
             r.put("nearest", Math.round(nearest));
             r.put("count", count);
             c.getSharedPreferences(PREFS, 0).edit().putString("planLog", r.toString()).apply();
+            SilentMode.hist(c, new JSONObject().put("k", "p").put("p", p).put("o", outcome).put("d", Math.round(nearest)).put("n", count));
         } catch (Exception ignored) {
         }
     }
