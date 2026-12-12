@@ -2882,6 +2882,13 @@ async function refreshSilentUi() {
     try { const n = await Alarm.silentNext(); if (n && n.at > 0) { nx = new Date(n.at); nxPlan = !!n.plan; } } catch {}
     let excl = 0;
     if (silentV3) { try { excl = (await Alarm.silentExclusions()).count || 0; } catch {} }
+    // مساجد فيها وقت إقامة خارج حدود صلاته (مثل فجر بعد الظهر): ليصحّحها المشرف
+    const RANGES = [[180, 600], [660, 960], [840, 1110], [960, 1230], [1080, 1439]];
+    const toMin = v => validTime(v) ? Number(v.split(":")[0]) * 60 + Number(v.split(":")[1]) : -1;
+    const badTimes = allMosques().filter(hasPos).flatMap(m => (m.prayers || []).map((p, i) => {
+      const t = toMin(p && p.iqama);
+      return t >= 0 && (t < RANGES[i][0] || t > RANGES[i][1]) ? `${m.name}: ${["الفجر", "الظهر", "العصر", "المغرب", "العشاء"][i]} ${p.iqama}${p.approx ? " (تقريبي)" : ""}` : null;
+    }).filter(Boolean)).slice(0, 8).join("، ");
     let plan = "", hist = "";
     try {
       const items = JSON.parse((await Alarm.silentHistory()).items || "[]");
@@ -2918,6 +2925,7 @@ async function refreshSilentUi() {
       ${mark(bg)} الموقع «طوال الوقت» ${bg ? "" : "(دونه لا يعمل والتطبيق مغلق)"}<br>
       <b>${nxPlan ? "التجهيز القادم قبل الصلاة" : "الفحص القادم"}:</b> ${nx ? nx.toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" }) : "—"}<br>
       <b>آخر نتيجة:</b> ${escapeHtml(silentOutcome(log))}${plan}${hist}` +
+      (badTimes ? `<br><b>⚠ أوقات غير معقولة (يتجاهلها الصامت):</b> ${escapeHtml(badTimes)}` : "") +
       (excl ? `<br><b>أماكن لا يصمت فيها:</b> ${excl} (من زر «لست في المسجد») <button class="linkBtn" id="exclClear">مسحها</button>` : "");
   }
   $("dndBtn").hidden = !settings.silentOn || dnd;
