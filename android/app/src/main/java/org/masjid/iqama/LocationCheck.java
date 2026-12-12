@@ -86,7 +86,29 @@ final class LocationCheck {
         JSONObject best = null;
         float bestD = Float.MAX_VALUE;
         float[] d = new float[1];
-        for (int i = 0; i < variants.length(); i++) {
+        JSONObject compact = variants.length() == 1 ? variants.optJSONObject(0) : null;
+        if (compact != null && compact.has("spots")) {
+            // كل المساجد بصيغة مضغوطة: مواقع [lat, lng, رقم المجموعة, الاسم] ومجموعات تنبيهات مشتركة،
+            // واسم المسجد مكانه @@M@@ في المجموعة
+            JSONArray spots = compact.optJSONArray("spots"), sets = compact.optJSONArray("sets");
+            JSONArray bestSpot = null;
+            if (spots != null) for (int i = 0; i < spots.length(); i++) {
+                JSONArray sp = spots.optJSONArray(i);
+                if (sp == null || sp.length() < 4) continue;
+                Location.distanceBetween(here.getLatitude(), here.getLongitude(), sp.optDouble(0), sp.optDouble(1), d);
+                if (d[0] < bestD) {
+                    bestD = d[0];
+                    bestSpot = sp;
+                }
+            }
+            if (bestSpot != null && sets != null) {
+                JSONObject set = sets.optJSONObject(bestSpot.optInt(2, -1));
+                if (set != null) {
+                    String q = JSONObject.quote(bestSpot.optString(3, ""));
+                    try { best = new JSONObject(set.toString().replace("@@M@@", q.substring(1, q.length() - 1))); } catch (Exception ignored) {}
+                }
+            }
+        } else for (int i = 0; i < variants.length(); i++) {
             JSONObject v = variants.optJSONObject(i);
             if (v == null || !v.has("lat") || !v.has("lng")) continue;
             Location.distanceBetween(here.getLatitude(), here.getLongitude(), v.optDouble("lat"), v.optDouble("lng"), d);

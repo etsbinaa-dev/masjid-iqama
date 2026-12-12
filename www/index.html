@@ -2529,10 +2529,12 @@ function buildAutoPlan(alarms) {
   const all = allMosques(), pool = all.filter(hasPos);
   if (here) pool.sort((a, b) => distKm(here, a) - distKm(here, b));
   // لكل موضع (مسجد): أوقات المسجد المعتاد هناك (هو نفسه، أو المختار يدوياً)، ثم المساجد المعيّنة إن كانت في حدود 3 كم منه
-  const variants = pool.slice(0, 80).map(m => {
+  // النظام الداخلي 49 فأحدث (bgAll): نرسل كل المساجد بصيغة مضغوطة، فلا يفوته مسجد بعيد عن آخر مكان فُتح فيه التطبيق
+  // (الخلل: كنت عند مسجد الولي فاختار «مسجد بلا اسم» على بعد 2848 م لأن الولي لم يكن بين أقرب 80 للبيت)
+  const variants = (bgAll ? pool : pool.slice(0, 80)).map(m => {
     const b = currentWhy === "fixed" ? current : m;
     const c = applyPins({ mosqueName: b.name, prayers: b.prayers, jumuah: b.jumuah, jumApprox: b.jumApprox, lat: b.lat, lng: b.lng }, m, all);
-    return { lat: m.lat, lng: m.lng, alarms: buildAlarms(c), ...(widgetOk ? { w: widgetData(c, mosqueLabel(b)) } : {}) };
+    return { lat: m.lat, lng: m.lng, label: mosqueLabel(b), alarms: buildAlarms(c), ...(widgetOk ? { w: widgetData(c, mosqueLabel(b)) } : {}) };
   });
   if (variants.length < 2) return { variants: [], checks: [] };
   // فحص واحد مبكر لا يكفي: من تحرّك بعده (من البيت إلى مسجد آخر) يرنّ تنبيهه على المسجد الأول.
@@ -2563,7 +2565,21 @@ function buildAutoPlan(alarms) {
     times.forEach((t, k) => checks.push({ id: 1000 + 100 * k + a.id, slot: a.id, check: true,
       hour: Math.floor(t / 60), minute: t % 60, weekday: a.weekday }));
   }
-  return { variants, checks };
+  return { variants: bgAll ? compactVariants(variants) : variants.map(({ label, ...v }) => v), checks };
+}
+// صيغة مضغوطة: المساجد التي تتفق أوقاتها تتشارك مجموعة تنبيهات واحدة، واسم المسجد فيها @@M@@
+// فتصير مئات المساجد بضع عشرات من المجموعات ([{ spots: [[lat, lng, رقم المجموعة, الاسم]], sets: [{alarms, w}] }])
+function compactVariants(variants) {
+  const sets = [], index = new Map(), spots = [];
+  const hide = (x, name) => !name ? x : typeof x === "string" ? x.split(name).join("@@M@@")
+    : Array.isArray(x) ? x.map(y => hide(y, name))
+    : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, hide(y, name)])) : x;
+  for (const v of variants) {
+    const set = hide({ alarms: v.alarms, ...(v.w ? { w: v.w } : {}) }, v.label), key = JSON.stringify(set);
+    if (!index.has(key)) { index.set(key, sets.length); sets.push(set); }
+    spots.push([+v.lat.toFixed(5), +v.lng.toFixed(5), index.get(key), v.label]);
+  }
+  return [{ spots, sets }];
 }
 
 // الصامت في المسجد: الجوال نفسه يجدول خمسة فحوص للموقع لكل إقامة قريبة منه (قبلها بدقيقة، وبعدها بدقيقتين و5 و8 و12 دقيقة
@@ -2617,7 +2633,7 @@ function buildSilentPlan() {
   if (silentV5) { silentTable = buildSilentTable(); return []; }
   return buildSilentPlanV4();
 }
-let silentSupported = false, silentLogOk = false, silentV3 = false, silentV4 = false, silentV5 = false;
+let silentSupported = false, silentLogOk = false, silentV3 = false, silentV4 = false, silentV5 = false, bgAll = false;
 // «فاتتك الجماعة؟» والتطبيق مغلق (النظام الداخلي 25): لكل صلاة في الأسبوع، بعد إقامة كل مسجد بـ3 دقائق
 // فحص موقع واحد؛ نرسل معه أقرب المساجد، ولكل مسجد المساجد القريبة منه التي تقيم بعده بـ3 إلى 30 دقيقة
 let missOk = false;
@@ -2845,6 +2861,7 @@ if (Alarm) Alarm.features().then(f => {
   silentV3 = !!(f && f.silentV3);
   silentV4 = !!(f && f.silentV4);
   silentV5 = !!(f && f.silentV5);
+  bgAll = !!(f && f.bgAll);
   // الشاشة تبدأ من آخر موقع أخذه الجوال في الخلفية (إن كان أحدث)، فيظهر المسجد الصحيح فوراً قبل أن يصل GPS
   if (f && f.bgPos) Alarm.bgLastPos().then(r => {
     if (!r || !r.at || posFresh || Date.now() - r.at > 6 * 3600000 || r.acc > 200) return;
