@@ -2962,7 +2962,13 @@ async function refreshSilentUi() {
           : e.k === "e" ? engineLine(e) : "";
         return `${t} — ${x}`;
       };
-      if (items.length) hist = `<details class="silHist"><summary>سجل آخر الفحوص (${items.length})</summary>${items.slice().reverse().map(e => escapeHtml(line(e))).join("<br>")}</details>`;
+      // المحرك الجديد: سجل واحد فقط (قراراته، ونتيجة إرجاع الصوت، والاختبار اليدوي)، بلا بقايا النظام القديم
+      const shown = silentV5 ? items.filter(e => e.k === "e" || e.k === "r" || (e.k === "s" && e.t)) : items;
+      if (silentV5) {
+        const lastE = shown.filter(e => e.k === "e").pop();
+        if (lastE) plan = `<br><b>آخر قرار:</b> ${escapeHtml(line(lastE))}`;
+      }
+      if (shown.length) hist = `<details class="silHist"><summary>${silentV5 ? "سجل الصامت" : "سجل آخر الفحوص"} (${shown.length})</summary>${shown.slice().reverse().map(e => escapeHtml(line(e))).join("<br>")}</details>`;
     } catch {}
     if (silentV4 && !silentV5) {
       try {
@@ -2978,9 +2984,18 @@ async function refreshSilentUi() {
       } catch {}
     }
     const mark = ok => ok ? '<span class="ok">✓</span>' : '<span class="no">✗</span>';
-    $("silentStat").innerHTML = `${mark(dnd)} إذن «عدم الإزعاج» ${dnd ? "" : "(دونه: اهتزاز فقط)"}<br>
+    const nxTxt = nx ? nx.toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" }) : "—";
+    // الحالة الآن (المحرك الجديد): صامت منّا، أو مراقبة/راحة
+    const silNow = log && (log.outcome === "silenced" || log.outcome === "extended") && !log.restoredAt && Date.now() - log.at < 100 * 60000;
+    $("silentStat").innerHTML = silentV5
+      ? `<b>الصامت</b>${dnd ? "" : `<br>${mark(false)} إذن «عدم الإزعاج» (دونه: اهتزاز فقط)`}${bg ? "" : `<br>${mark(false)} الموقع «طوال الوقت» (دونه لا يعمل والتطبيق مغلق)`}<br>
+      <b>الآن:</b> ${silNow ? `الجوال صامت منذ ${new Date(log.at).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" })}` : nxPlan ? "راحة، لا صلاة قريبة" : "مراقبة قبل الصلاة"}<br>
+      <b>${nxPlan ? "تبدأ المراقبة" : "الاستيقاظ التالي"}:</b> ${nxTxt}${plan}${hist}` +
+      (badTimes ? `<br><b>⚠ أوقات غير معقولة (يستعمل التطبيق مكانها الوقت الشائع، صحّحها):</b> ${escapeHtml(badTimes)}` : "") +
+      (excl ? `<br><b>أماكن لا يصمت فيها:</b> ${excl} (من زر «لست في المسجد») <button class="linkBtn" id="exclClear">مسحها</button>` : "")
+      : `${mark(dnd)} إذن «عدم الإزعاج» ${dnd ? "" : "(دونه: اهتزاز فقط)"}<br>
       ${mark(bg)} الموقع «طوال الوقت» ${bg ? "" : "(دونه لا يعمل والتطبيق مغلق)"}<br>
-      <b>${nxPlan ? "التجهيز القادم قبل الصلاة" : "الفحص القادم"}:</b> ${nx ? nx.toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" }) : "—"}<br>
+      <b>${nxPlan ? "التجهيز القادم قبل الصلاة" : "الفحص القادم"}:</b> ${nxTxt}<br>
       <b>آخر نتيجة:</b> ${escapeHtml(silentOutcome(log))}${plan}${hist}` +
       (badTimes ? `<br><b>⚠ أوقات غير معقولة (يستعمل التطبيق مكانها الوقت الشائع، صحّحها):</b> ${escapeHtml(badTimes)}` : "") +
       (excl ? `<br><b>أماكن لا يصمت فيها:</b> ${excl} (من زر «لست في المسجد») <button class="linkBtn" id="exclClear">مسحها</button>` : "");
@@ -3033,7 +3048,7 @@ async function buildDiagReport() {
     c.querySelectorAll("br").forEach(b => b.replaceWith("\n"));
     c.querySelectorAll("summary").forEach(x => x.append("\n"));
     c.querySelectorAll("button").forEach(x => x.remove());
-    out.push("—— " + id + " ——\n" + c.textContent.replace(/[ \t]+/g, " ").replace(/\n /g, "\n").replace(/\n{2,}/g, "\n").trim());
+    out.push("—— " + ({ bgStat: "اختيار المسجد في الخلفية", missStat: "فاتتك الجماعة", silentStat: "الصامت" }[id]) + " ——\n" + c.textContent.replace(/[ \t]+/g, " ").replace(/\n /g, "\n").replace(/\n{2,}/g, "\n").trim());
   }
   out.push("—— الإعدادات ——");
   out.push(JSON.stringify({ on: settings.on, silentOn: settings.silentOn, silentMin: settings.silentMin, missOn: settings.missOn, perMin: settings.perMin, prayers: settings.prayers, pins: settings.pins || null }));
@@ -3047,9 +3062,11 @@ async function buildDiagReport() {
     await call("notif", () => Notif.checkPermissions());
     await call("exact", () => Notif.checkExactNotificationSetting());
     await call("silentNext", () => Alarm.silentNext());
-    await call("silentPlanLog", () => Alarm.silentPlanLog());
-    await call("silentLog", () => Alarm.silentLog());
-    await call("silentHistory", () => Alarm.silentHistory());
+    if (!silentV5) {
+      await call("silentPlanLog", () => Alarm.silentPlanLog());
+      await call("silentLog", () => Alarm.silentLog());
+      await call("silentHistory", () => Alarm.silentHistory());
+    }
     await call("bgLastPos", () => Alarm.bgLastPos());
     await call("bgLog", () => Alarm.bgLog());
     await call("missLog", () => Alarm.missLog());
