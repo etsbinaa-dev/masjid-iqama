@@ -92,18 +92,11 @@ public class AlarmReceiver extends BroadcastReceiver {
             SilentMode.verifyRestored(c, pr::finish);
             return;
         }
-        // تخطيط الصامت قبل الصلاة: يأخذ الموقع ويجدول فحوص الصامت عند إقامات المساجد القريبة
-        if (a.optBoolean("silentPlan", false)) {
-            if (LocationService.start(c, "plan", a)) return;
+        // محرك الصامت (ومنبهات النظام القديم: التخطيط وفحص الخروج تذهب إليه)
+        if (a.optBoolean("silentEngine", false) || a.optBoolean("silentPlan", false) || a.optBoolean("silentLeave", false)) {
+            if (LocationService.start(c, "engine", a)) return;
             PendingResult pr = goAsync();
-            SilentPlan.run(c, a, pr::finish);
-            return;
-        }
-        // فحص الخروج من المسجد أثناء الصامت (كل 3 دقائق): إن ابتعد الجوال يرجع الصوت
-        if (a.optBoolean("silentLeave", false)) {
-            if (LocationService.start(c, "leave", a)) return;
-            PendingResult pr = goAsync();
-            SilentMode.leaveCheck(c, pr::finish);
+            SilentEngine.tick(c, pr::finish);
             return;
         }
         // الفحصان يعملان داخل خدمة أمامية قصيرة ليحصلا على GPS والواي فاي كاملين؛

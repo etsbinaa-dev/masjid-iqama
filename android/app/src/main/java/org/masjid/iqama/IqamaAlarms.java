@@ -150,17 +150,9 @@ public final class IqamaAlarms {
      * وإلا فأقرب تجهيز (حين لا فحص مجدولاً بعد لهذه الصلاة). -1 = الصامت متوقف.
      */
     static long[] nextSilentInfo(Context c, long now) {
-        // الأقرب فعلاً: من فحوص التخطيط الأخير أو من التنبيهات الثابتة (كان يُظهر فحصاً قديماً بعيداً ويُخفي تجهيزاً أقرب)
-        long dyn = SilentPlan.nextDyn(c, now);
-        JSONArray alarms = load(c);
-        long best = dyn, plan = 0;
-        for (int i = 0; i < alarms.length(); i++) {
-            JSONObject a = alarms.optJSONObject(i);
-            if (a == null || !(a.optBoolean("silent", false) || a.optBoolean("silentPlan", false))) continue;
-            long t = nextTime(a.optInt("hour"), a.optInt("minute"), a.optInt("weekday", 0), now);
-            if (best < 0 || t < best) { best = t; plan = a.optBoolean("silentPlan", false) ? 1 : 0; }
-        }
-        return new long[] {best, plan};
+        // المحرك الجديد: موعد استيقاظه التالي (و1 إن كان بداية مراقبة صلاة)
+        long[] n = SilentEngine.next(c);
+        return n[0] > now ? n : new long[] {-1, 0};
     }
 
     /** التنبيه المحفوظ بهذا الرقم (أو null). */

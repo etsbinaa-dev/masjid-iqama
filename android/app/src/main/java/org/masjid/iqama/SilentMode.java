@@ -132,12 +132,6 @@ final class SilentMode {
                     if (d < 0 || d > NEAR_M) {
                         r = result("far", d, acc, null, background);
                         // فحص من التخطيط وجدك بعيداً: ربما انتقلت إلى حيّ آخر، فنعيد التخطيط من موقعك الآن
-                        int aid = a.optInt("id", -1);
-                        if (background && !c.getSharedPreferences(PREFS, 0).contains("before")
-                                && aid >= SilentPlan.DYN_FIRST && aid < SilentPlan.DYN_FIRST + SilentPlan.DYN_MAX) SilentPlan.replan(c, loc, a.optInt("p", -1));
-                        // قريب من المسجد ولم تدخل بعد (وصلت قبيل الإقامة): نعيد الفحص بعد دقيقة بدل انتظار الموعد التالي
-                        if (background && !c.getSharedPreferences(PREFS, 0).contains("before") && d >= 0 && d < APPROACH_M
-                                && acc <= MAX_ACC_M) scheduleApproach(c, a, d);
                         // فحص بعد الإقامة والجوال صامت منّا: نقيس بُعدك عن مكان الصمت نفسه (لا عن مساجد هذا الفحص، فقد تكون
                         // مساجد أخرى بعيدة إقامتها في وقت آخر: كان يظنّك ابتعدت 2.6 كم فأرجع الصوت وأنت في المسجد).
                         // بعيد بوضوح مرتين متتاليتين (هذا الفحص أو فحص الخروج) = خرجت
@@ -203,20 +197,8 @@ final class SilentMode {
 
     /** الخروج من المسجد: أثناء الصامت نفحص الموقع كل 3 دقائق، فإن ابتعد الجوال عن مكان الصمت يرجع الصوت فوراً. */
     static void scheduleLeave(Context c, long delay) {
-        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
-        // بعد الإقامة بعشر دقائق (انتهت الصلاة غالباً): فحص الخروج كل دقيقتين بدل ثلاث
-        if (delay == LEAVE_EVERY_MS && afterPrayer(sp)) delay = 2 * 60_000L;
-        long at = System.currentTimeMillis() + delay;
-        // لا داعي للفحص إن كان الإرجاع العادي قريباً (أقل من دقيقة بعده)
-        if (!sp.contains("before") || at > sp.getLong("until", 0) - 60_000L) return;
-        try {
-            JSONObject l = new JSONObject();
-            l.put("id", LEAVE_ID);
-            l.put("silentLeave", true);
-            l.put("repeat", false);
-            IqamaAlarms.setAlarm(c, l, at);
-        } catch (Exception ignored) {
-        }
+        // المحرك الجديد يتولى فحص الخروج: نوقظه بعد delay
+        if (c.getSharedPreferences(PREFS, 0).contains("before")) SilentEngine.armAt(c, System.currentTimeMillis() + delay);
     }
 
     private static int nowMin() {
@@ -238,23 +220,27 @@ final class SilentMode {
         return iq >= 0 && sp.getInt("leftIq", -2) == iq && System.currentTimeMillis() - sp.getLong("leftWhen", 0) < AFTER_LEFT_MS;
     }
 
-    /** فحص صامت إضافي بعد دقيقة (نسخة من هذا الفحص)، ما دمنا بين قبيل الإقامة و12 دقيقة بعدها. */
-    private static void scheduleApproach(Context c, JSONObject a, float d) {
-        int iq = a.optInt("iq", -1);
-        if (iq < 0) return;
-        int diff = ((nowMin() - iq) % 1440 + 1440) % 1440;
-        if (diff > 11 && diff < 1438) return;
-        // الفحص الإضافي نفسه: نستمر فقط إن كنت تقترب فعلاً (لا كل دقيقة وأنت جالس في بيت قرب المسجد)
-        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
-        if (a.optInt("id", -1) == APPROACH_ID && d > sp.getFloat("apD", 99999f) - 15f) return;
-        sp.edit().putFloat("apD", d).apply();
+    /** المحرك: يصمت الجوال الآن ويحفظ مكان الصمت وإقامته. يرجع كما يرجع silence. */
+    static String silenceNow(Context c, int mins, double lat, double lng, int iq) {
+        String mode = silence(c, mins);
+        if (mode != null && !"extended".equals(mode)) c.getSharedPreferences(PREFS, 0).edit()
+            .putInt("silIq", iq).putString("silLat", String.valueOf(lat)).putString("silLng", String.valueOf(lng)).apply();
+        return mode;
+    }
+
+    /** المحرك: آخر نتيجة (لسطر «آخر نتيجة» في التشخيص وشاشة التطبيق). */
+    static void logResult(Context c, String outcome, float dist, float acc, String mode, int iq) {
+        if ("left".equals(outcome)) return;   // الخروج يُكتب مع نتيجة الصمت نفسها (markLeft)
         try {
-            JSONObject b = new JSONObject(a.toString());
-            b.put("id", APPROACH_ID);
-            b.put("repeat", false);
-            IqamaAlarms.setAlarm(c, b, System.currentTimeMillis() + 60_000L);
+            JSONObject r = result(outcome, dist, acc, mode, true);
+            if (iq >= 0) r.put("iq", iq);
+            c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", r.toString()).apply();
         } catch (Exception ignored) {
         }
+    }
+
+    static void markLeftNow(Context c, float dist) {
+        markLeft(c, dist);
     }
 
     /** «خرجت من المسجد» تُحفظ مع آخر فحص لتظهر في «تشخيص». */
@@ -278,41 +264,9 @@ final class SilentMode {
         }
     }
 
-    @SuppressLint("MissingPermission")
+    /** فحص الخروج القديم: المحرك الجديد يتولاه. */
     static void leaveCheck(Context c, Runnable done) {
-        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
-        String la = sp.getString("silLat", null), ln = sp.getString("silLng", null);
-        LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-        if (!sp.contains("before") || la == null || ln == null || lm == null || !LocationCheck.allowed(c)) {
-            if (sp.contains("before")) leaveLog(c, -2, -1);
-            done.run();
-            return;
-        }
-        locate(c, lm, loc -> {
-            try {
-                if (loc == null) leaveLog(c, -1, -1);
-                if (loc != null && sp.contains("before")) {
-                    float acc = acc(loc);
-                    float[] d = new float[1];
-                    Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), Double.parseDouble(la), Double.parseDouble(ln), d);
-                    leaveLog(c, d[0], acc);
-                    // بعيد بوضوح: أكثر من 120 م، وحتى مع خطأ الموقع يبقى أبعد من 80 م
-                    boolean away = awayFrom(c, d[0], acc);
-                    if (confirmAway(sp, away)) {
-                        // ابتعد في فحصين متتاليين بينهما دقيقة تقريباً: خرج من المسجد
-                        markLeft(c, d[0]);
-                        restore(c, done);
-                        return;
-                    }
-                    // بعيد مرة واحدة: نتأكد بعد دقيقة، وإلا فبعد 3 دقائق
-                    scheduleLeave(c, away ? 60_000L : LEAVE_EVERY_MS);
-                } else if (sp.contains("before")) {
-                    scheduleLeave(c, LEAVE_EVERY_MS);
-                }
-            } catch (Exception ignored) {
-            }
-            done.run();
-        });
+        SilentEngine.tick(c, done);
     }
 
     static float accOf(Location l) {
@@ -324,7 +278,7 @@ final class SilentMode {
     }
 
     /** هل هذا المكان من الأماكن التي قال صاحب الجوال إنها ليست مسجداً؟ */
-    private static boolean excluded(Context c, Location here) {
+    static boolean excluded(Context c, Location here) {
         JSONArray ex = exclusions(c);
         float[] d = new float[1];
         for (int i = 0; i < ex.length(); i++) {
@@ -408,12 +362,12 @@ final class SilentMode {
         return r;
     }
 
-    /** سجل آخر 15 حدثاً للصامت (فحص، تخطيط، فحص خروج، إرجاع) ليظهر في «تشخيص». */
+    /** سجل آخر 40 حدثاً للصامت (فحص، تخطيط، فحص خروج، إرجاع) ليظهر في «تشخيص». */
     static void hist(Context c, JSONObject e) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
         try {
             JSONArray h = new JSONArray(sp.getString("hist", "[]")), out = new JSONArray();
-            for (int i = Math.max(0, h.length() - 14); i < h.length(); i++) out.put(h.get(i));
+            for (int i = Math.max(0, h.length() - 39); i < h.length(); i++) out.put(h.get(i));
             e.put("at", System.currentTimeMillis());
             out.put(e);
             sp.edit().putString("hist", out.toString()).apply();
@@ -513,7 +467,7 @@ final class SilentMode {
             .putString("how", how).putLong("until", until).remove("awayAt").remove("awayOnce")
             .putLong("silAt", System.currentTimeMillis()).apply();
         scheduleRestore(c, until);
-        scheduleLeave(c, LEAVE_EVERY_MS);
+        SilentEngine.armAt(c, System.currentTimeMillis() + 3 * 60_000L);
         return mode;
     }
 
@@ -586,6 +540,9 @@ final class SilentMode {
         }
         int before = sp.getInt("before", -1), filter = sp.getInt("filter", -1), ringVol = sp.getInt("ringVol", -1);
         String how = sp.getString("how", "ringer");
+        // رجع الصوت (خروج، أو بيدك، أو انتهت المدة): لا صمت مرة أخرى لنفس الإقامة
+        sp.edit().putInt("leftIq", sp.getInt("silIq", -1)).putLong("leftWhen", System.currentTimeMillis()).remove("awayAt").apply();
+        SilentEngine.armAt(c, System.currentTimeMillis() + 60_000L);
         sp.edit().remove("before").remove("set").remove("filter").remove("until").remove("ringVol").remove("how")
             .putInt("tgtRinger", before).putInt("tgtFilter", filter).putInt("tgtVol", ringVol).putString("tgtHow", how)
             .putLong("tgtAt", System.currentTimeMillis()).apply();
