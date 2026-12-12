@@ -288,6 +288,16 @@ public class AlarmReceiver extends BroadcastReceiver {
             .setDeleteIntent(stopPi)
             .addAction(0, "إيقاف الصوت", stopPi);
         addSnoozeAction(c, b, a, a.optInt("id"));
+        // يختفي الإشعار وحده بعد الإقامة بربع ساعة (كان يبقى ساعات في قائمة الإشعارات)
+        int iq = a.optInt("iq", -1);
+        long keepMin = 60;
+        if (iq >= 0) {
+            java.util.Calendar now = java.util.Calendar.getInstance();
+            int nowMin = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE);
+            long left = ((iq + 15 - nowMin) % 1440 + 1440) % 1440;
+            if (left <= 180) keepMin = Math.max(5, left);
+        }
+        b.setTimeoutAfter(keepMin * 60_000L);
         try {
             NotificationManagerCompat.from(c).notify(a.optInt("id"), b.build());
         } catch (SecurityException ignored) {}
