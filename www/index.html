@@ -2880,6 +2880,7 @@ function silentOutcome(r) {
   const txt = {
     silenced: `صمت الجوال (${r.mode === "silent" ? "صامت كامل" : "اهتزاز"}) · ${where}`,
     already: `لم يتغيّر شيء: الجوال صامت أو على الاهتزاز أصلاً · ${where}`,
+    afterLeft: `لم يصمت: خرجت من المسجد لهذه الإقامة قبل قليل · ${where}`,
     extended: `ما زلت في المسجد فمُدِّد الصامت${r.until ? ` حتى ${new Date(r.until).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" })}` : ""} · ${where}`,
     far: `لم يصمت: ${where}`,
     weak: `لم يصمت: قريب من مسجد لكن دقة الموقع ضعيفة · ${where}`,
@@ -2932,7 +2933,7 @@ async function refreshSilentUi() {
       const items = JSON.parse((await Alarm.silentHistory()).items || "[]");
       const pn = ["الفجر", "الظهر", "العصر", "المغرب", "العشاء"];
       const so = { silenced: "صمت الجوال", extended: "مُدِّد الصامت", already: "صامت أصلاً", far: "بعيد", weak: "دقة الموقع ضعيفة",
-        excluded: "مكان مستثنى", noloc: "تعذّر الموقع", noperm: "لا إذن للموقع", error: "خطأ" };
+        excluded: "مكان مستثنى", afterLeft: "خرجت قبل قليل فلم يصمت مرة أخرى", noloc: "تعذّر الموقع", noperm: "لا إذن للموقع", error: "خطأ" };
       const line = e => {
         const t = new Date(e.at).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
         const dd = e.d >= 0 ? ` (أقرب مسجد ${e.d} م${e.a > 0 ? ` ± ${e.a}` : ""})` : "";

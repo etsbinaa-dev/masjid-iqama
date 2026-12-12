@@ -27,6 +27,20 @@ final class Locator {
         return l.hasAccuracy() ? l.getAccuracy() : 9999f;
     }
 
+    private static long ageMs(Location l) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1)
+            return (android.os.SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) / 1_000_000L;
+        return System.currentTimeMillis() - l.getTime();
+    }
+
+    private static boolean stale(Location l) {
+        return ageMs(l) > 20_000L;
+    }
+
+    private static float score(Location l) {
+        return acc(l) + (stale(l) ? 10000f : 0f);
+    }
+
     /** waitMs: أقصى انتظار. goodAcc: دقة كافية للتوقف فوراً. maxAgeMs: أقدم عمر مقبول لآخر موقع معروف. */
     @SuppressLint("MissingPermission")
     static void get(Context c, long waitMs, float goodAcc, long maxAgeMs, Cb cb) {
@@ -83,11 +97,13 @@ final class Locator {
                     boolean go;
                     synchronized (fired) {
                         if (fired[0]) return;
-                        if (l != null && (best[0] == null || acc(l) < acc(best[0]))) {
+                        // موقع قديم محفوظ (أكثر من 20 ثانية) يُقبل احتياطاً فقط: لا يُفضَّل على موقع حديث ولا يُنهي الانتظار
+                        // (الخلل: فحص الخروج أخذ موقعاً من داخل المسجد وأنت قد ابتعدت 280 م)
+                        if (l != null && (best[0] == null || score(l) < score(best[0]))) {
                             best[0] = l;
                             bestSrc[0] = src;
                         }
-                        go = (l != null && acc(l) <= goodAcc) | --pending[0] <= 0;
+                        go = (l != null && !stale(l) && acc(l) <= goodAcc) | --pending[0] <= 0;
                     }
                     if (go) finish.run();
                 });

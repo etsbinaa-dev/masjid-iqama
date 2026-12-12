@@ -52,6 +52,11 @@ final class SilentMode {
     static final int NOTIF_ID = 3990;
     // فحص الخروج من المسجد أثناء الصامت
     static final int LEAVE_ID = 3997;
+    // «تقترب من المسجد»: فحص صامت إضافي بعد دقيقة إن وجدك الفحص قريباً (أقل من 400 م) ولم تدخل بعد
+    static final int APPROACH_ID = 3996;
+    private static final float APPROACH_M = 400f;
+    // بعد الخروج ورجوع الصوت: لا نصمت مرة أخرى لنفس الإقامة (مررت بالسيارة أمام المسجد)
+    private static final long AFTER_LEFT_MS = 45 * 60_000L;
     private static final long LEAVE_EVERY_MS = 3 * 60_000L;
     private static final float LEAVE_M = 120f;
     private static final float LEAVE_SURE_M = 80f;
@@ -130,6 +135,9 @@ final class SilentMode {
                         int aid = a.optInt("id", -1);
                         if (background && !c.getSharedPreferences(PREFS, 0).contains("before")
                                 && aid >= SilentPlan.DYN_FIRST && aid < SilentPlan.DYN_FIRST + SilentPlan.DYN_MAX) SilentPlan.replan(c, loc, a.optInt("p", -1));
+                        // قريب من المسجد ولم تدخل بعد (وصلت قبيل الإقامة): نعيد الفحص بعد دقيقة بدل انتظار الموعد التالي
+                        if (background && !c.getSharedPreferences(PREFS, 0).contains("before") && d >= 0 && d < APPROACH_M
+                                && acc <= MAX_ACC_M) scheduleApproach(c, a, d);
                         // فحص بعد الإقامة والجوال صامت منّا: نقيس بُعدك عن مكان الصمت نفسه (لا عن مساجد هذا الفحص، فقد تكون
                         // مساجد أخرى بعيدة إقامتها في وقت آخر: كان يظنّك ابتعدت 2.6 كم فأرجع الصوت وأنت في المسجد).
                         // بعيد بوضوح مرتين متتاليتين (هذا الفحص أو فحص الخروج) = خرجت
@@ -155,11 +163,14 @@ final class SilentMode {
                         r = result("weak", d, acc, null, background);
                     } else if (background && excluded(c, loc)) {
                         r = result("excluded", d, acc, null, background);
+                    } else if (background && leftThisIqama(c, a.optInt("iq", -1))) {
+                        r = result("afterLeft", d, acc, null, background);
                     } else {
                         SharedPreferences sp0 = c.getSharedPreferences(PREFS, 0);
                         if (!sp0.contains("before")) sp0.edit().putBoolean("untilLeave", a.optBoolean("untilLeave", false)).apply();
                         String mode = silence(c, a.optInt("mins", 10));
                         if (mode != null && !"extended".equals(mode)) c.getSharedPreferences(PREFS, 0).edit()
+                            .putInt("silIq", a.optInt("iq", -1))
                             .putString("silLat", String.valueOf(loc.getLatitude()))
                             .putString("silLng", String.valueOf(loc.getLongitude())).apply();
                         if ("extended".equals(mode)) {
@@ -193,6 +204,8 @@ final class SilentMode {
     /** الخروج من المسجد: أثناء الصامت نفحص الموقع كل 3 دقائق، فإن ابتعد الجوال عن مكان الصمت يرجع الصوت فوراً. */
     static void scheduleLeave(Context c, long delay) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        // بعد الإقامة بعشر دقائق (انتهت الصلاة غالباً): فحص الخروج كل دقيقتين بدل ثلاث
+        if (delay == LEAVE_EVERY_MS && afterPrayer(sp)) delay = 2 * 60_000L;
         long at = System.currentTimeMillis() + delay;
         // لا داعي للفحص إن كان الإرجاع العادي قريباً (أقل من دقيقة بعده)
         if (!sp.contains("before") || at > sp.getLong("until", 0) - 60_000L) return;
@@ -206,13 +219,53 @@ final class SilentMode {
         }
     }
 
+    private static int nowMin() {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        return cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
+    }
+
+    /** مضت 10 دقائق على إقامة الصامت الحالي (أو 12 دقيقة على بدئه إن لم نعرف الإقامة). */
+    private static boolean afterPrayer(SharedPreferences sp) {
+        int iq = sp.getInt("silIq", -1);
+        if (iq < 0) return System.currentTimeMillis() - sp.getLong("silAt", 0) >= 12 * 60_000L;
+        int diff = ((nowMin() - iq) % 1440 + 1440) % 1440;
+        return diff >= 10 && diff < 720;
+    }
+
+    /** خرجت من المسجد ورجع الصوت لهذه الإقامة نفسها قبل قليل؟ */
+    private static boolean leftThisIqama(Context c, int iq) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        return iq >= 0 && sp.getInt("leftIq", -2) == iq && System.currentTimeMillis() - sp.getLong("leftWhen", 0) < AFTER_LEFT_MS;
+    }
+
+    /** فحص صامت إضافي بعد دقيقة (نسخة من هذا الفحص)، ما دمنا بين قبيل الإقامة و12 دقيقة بعدها. */
+    private static void scheduleApproach(Context c, JSONObject a, float d) {
+        int iq = a.optInt("iq", -1);
+        if (iq < 0) return;
+        int diff = ((nowMin() - iq) % 1440 + 1440) % 1440;
+        if (diff > 11 && diff < 1438) return;
+        // الفحص الإضافي نفسه: نستمر فقط إن كنت تقترب فعلاً (لا كل دقيقة وأنت جالس في بيت قرب المسجد)
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        if (a.optInt("id", -1) == APPROACH_ID && d > sp.getFloat("apD", 99999f) - 15f) return;
+        sp.edit().putFloat("apD", d).apply();
+        try {
+            JSONObject b = new JSONObject(a.toString());
+            b.put("id", APPROACH_ID);
+            b.put("repeat", false);
+            IqamaAlarms.setAlarm(c, b, System.currentTimeMillis() + 60_000L);
+        } catch (Exception ignored) {
+        }
+    }
+
     /** «خرجت من المسجد» تُحفظ مع آخر فحص لتظهر في «تشخيص». */
     private static void markLeft(Context c, float dist) {
         try {
             JSONObject l = lastLog(c);
             l.put("leftAt", System.currentTimeMillis());
             l.put("leftDist", Math.round(dist));
-            c.getSharedPreferences(PREFS, 0).edit().putString("lastLog", l.toString()).apply();
+            SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+            sp.edit().putString("lastLog", l.toString())
+                .putInt("leftIq", sp.getInt("silIq", -1)).putLong("leftWhen", System.currentTimeMillis()).apply();
         } catch (Exception ignored) {
         }
     }

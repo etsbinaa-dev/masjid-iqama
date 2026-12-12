@@ -150,10 +150,10 @@ public final class IqamaAlarms {
      * وإلا فأقرب تجهيز (حين لا فحص مجدولاً بعد لهذه الصلاة). -1 = الصامت متوقف.
      */
     static long[] nextSilentInfo(Context c, long now) {
+        // الأقرب فعلاً: من فحوص التخطيط الأخير أو من التنبيهات الثابتة (كان يُظهر فحصاً قديماً بعيداً ويُخفي تجهيزاً أقرب)
         long dyn = SilentPlan.nextDyn(c, now);
-        if (dyn > 0) return new long[] {dyn, 0};
         JSONArray alarms = load(c);
-        long best = -1, plan = 0;
+        long best = dyn, plan = 0;
         for (int i = 0; i < alarms.length(); i++) {
             JSONObject a = alarms.optJSONObject(i);
             if (a == null || !(a.optBoolean("silent", false) || a.optBoolean("silentPlan", false))) continue;
