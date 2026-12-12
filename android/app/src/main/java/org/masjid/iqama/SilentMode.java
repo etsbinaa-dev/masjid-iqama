@@ -129,7 +129,7 @@ final class SilentMode {
                         // فحص من التخطيط وجدك بعيداً: ربما انتقلت إلى حيّ آخر، فنعيد التخطيط من موقعك الآن
                         int aid = a.optInt("id", -1);
                         if (background && !c.getSharedPreferences(PREFS, 0).contains("before")
-                                && aid >= SilentPlan.DYN_FIRST && aid < SilentPlan.DYN_FIRST + SilentPlan.DYN_MAX) SilentPlan.replan(c, loc);
+                                && aid >= SilentPlan.DYN_FIRST && aid < SilentPlan.DYN_FIRST + SilentPlan.DYN_MAX) SilentPlan.replan(c, loc, a.optInt("p", -1));
                         // فحص بعد الإقامة والجوال صامت منّا: نقيس بُعدك عن مكان الصمت نفسه (لا عن مساجد هذا الفحص، فقد تكون
                         // مساجد أخرى بعيدة إقامتها في وقت آخر: كان يظنّك ابتعدت 2.6 كم فأرجع الصوت وأنت في المسجد).
                         // بعيد بوضوح مرتين متتاليتين (هذا الفحص أو فحص الخروج) = خرجت

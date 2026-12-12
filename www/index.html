@@ -1134,11 +1134,28 @@ function validMosque(m) {
   return m && m.id && m.name && Array.isArray(m.prayers) && m.prayers.length === 5
     && m.prayers.every(p => validTime(p.iqama)) && validTime(m.jumuah);
 }
-function allMosques() {
-  const list = [
+// المساجد كما هي محفوظة (قبل تصحيح الأوقات غير المعقولة): للتشخيص
+function rawMosques() {
+  return [
     ...baseMosques.map(m => overrides[m.id] ? { ...m, ...overrides[m.id], edited: true } : m),
     ...myMosques.map(m => ({ ...m, mine: true }))
   ];
+}
+// وقت خارج حدود صلاته (مثل فجر في السادسة مساءً) نعامله كوقت غير معروف، فيأخذ مكانه الوقت الشائع
+function sanitizeTimes(m) {
+  if (!Array.isArray(m.prayers)) return m;
+  let bad = false;
+  const prayers = m.prayers.map((p, i) => {
+    if (!p || p.approx || (i === 3 && typeof p.after_sunset === "number") || timeInRange(p.iqama, i)) return p;
+    bad = true; return { ...p, approx: true, badTime: p.iqama };
+  });
+  const badJ = !(prayers[1] && prayers[1].jumuah_approx) && !timeInRange(m.jumuah, 5);
+  if (!bad && !badJ) return m;
+  if (badJ) prayers[1] = { ...prayers[1], jumuah_approx: true };
+  return { ...m, prayers };
+}
+function allMosques() {
+  const list = rawMosques().map(sanitizeTimes);
   // للتقريب نبحث فقط بين المساجد التي فيها وقت معروف واحد على الأقل (قليلة)، فيبقى سريعاً مع مئات المساجد
   const known = list.filter(m => hasPos(m) && Array.isArray(m.prayers) && m.prayers.some(p => !p.approx));
   return list.map(m => withMaghrib(withApprox(m, known)));
@@ -1762,8 +1779,8 @@ function renderReview() {
     const old = s.kind === "times" ? allMosques().find(m => m.id === s.mosque_id) : null;
     const rows = PN.map((n, i) => {
       const nv = s.prayers[i] && s.prayers[i].iqama, ov = old && old.prayers[i] && old.prayers[i].iqama;
-      return `<tr><td>${n}</td>${old ? `<td>${fmt12(ov)}</td>` : ""}<td class="${old && ov !== nv ? "chg" : ""}">${s.prayers[i] && s.prayers[i].approx ? "لا يعرفه" : fmt12(nv)}${s.prayers[i] && typeof s.prayers[i].after_sunset === "number" ? ` (الغروب + ${s.prayers[i].after_sunset} د)` : ""}</td></tr>`;
-    }).join("") + `<tr><td>الجمعة</td>${old ? `<td>${fmt12(old.jumuah)}</td>` : ""}<td class="${old && old.jumuah !== s.jumuah ? "chg" : ""}">${s.prayers[1] && s.prayers[1].jumuah_approx ? "لا يعرفه" : fmt12(s.jumuah)}</td></tr>`;
+      return `<tr><td>${n}</td>${old ? `<td>${fmt12(ov)}</td>` : ""}<td class="${old && ov !== nv ? "chg" : ""}">${s.prayers[i] && s.prayers[i].approx ? "لا يعرفه" : fmt12(nv) + (i === 3 && typeof s.prayers[i].after_sunset === "number" || timeInRange(nv, i) ? "" : ' <b style="color:#c62828">⚠ غير معقول</b>')}${s.prayers[i] && typeof s.prayers[i].after_sunset === "number" ? ` (الغروب + ${s.prayers[i].after_sunset} د)` : ""}</td></tr>`;
+    }).join("") + `<tr><td>الجمعة</td>${old ? `<td>${fmt12(old.jumuah)}</td>` : ""}<td class="${old && old.jumuah !== s.jumuah ? "chg" : ""}">${s.prayers[1] && s.prayers[1].jumuah_approx ? "لا يعرفه" : fmt12(s.jumuah) + (timeInRange(s.jumuah, 5) ? "" : ' <b style="color:#c62828">⚠ غير معقول</b>')}</td></tr>`;
     const d = s.kind === "new" && here ? distKm(here, s) : null;
     return `<div class="subCard" data-sid="${escapeHtml(s.id)}">
       <div class="hd">${s.kind === "new" ? "🕌 مسجد جديد: " : "⏰ تعديل أوقات: "}${escapeHtml(old ? old.name : s.name)}</div>
@@ -2220,9 +2237,10 @@ function renderEdit(id, newPos) {
     return [...cnt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]).sort((a, b) => (a > b) - (a < b));
   };
   const qk = (id, i) => {
-    const vals = topVals(x => i === "J" ? (x.jumApprox || !validTime(x.jumuah) ? null : x.jumuah)
-      : (x.prayers[i] && !x.prayers[i].approx && validTime(x.prayers[i].iqama) ? x.prayers[i].iqama : null));
-    return `<div class="qk" data-for="${id}">${vals.map(v => `<button type="button" data-v="${v}">${fmt12(v).replace(/ [صم]$/, "")}</button>`).join("")}`
+    // أوقات معقولة فقط، ومكتوبة مع ص أو م (كان زر «6:00» لفجر خاطئ في المساء ينقل الخطأ إلى مساجد أخرى)
+    const vals = topVals(x => i === "J" ? (x.jumApprox || !timeInRange(x.jumuah, 5) ? null : x.jumuah)
+      : (x.prayers[i] && !x.prayers[i].approx && timeInRange(x.prayers[i].iqama, i) ? x.prayers[i].iqama : null));
+    return `<div class="qk" data-for="${id}">${vals.map(v => `<button type="button" data-v="${v}">${fmt12(v)}</button>`).join("")}`
       + `<button type="button" class="adj" dir="ltr" data-d="-5">−5</button><button type="button" class="adj" dir="ltr" data-d="5">+5</button></div>`;
   };
   const qkOff = () => {
@@ -2903,10 +2921,12 @@ async function refreshSilentUi() {
     if (silentV3) { try { excl = (await Alarm.silentExclusions()).count || 0; } catch {} }
     // مساجد فيها وقت إقامة خارج حدود صلاته (مثل فجر بعد الظهر): ليصحّحها المشرف
     const toMin = v => validTime(v) ? Number(v.split(":")[0]) * 60 + Number(v.split(":")[1]) : -1;
-    const badTimes = allMosques().filter(hasPos).flatMap(m => (m.prayers || []).map((p, i) => {
-      const t = toMin(p && p.iqama);
-      return t >= 0 && (t < IQAMA_RANGES[i][0] || t > IQAMA_RANGES[i][1]) ? `${m.name}: ${["الفجر", "الظهر", "العصر", "المغرب", "العشاء"][i]} ${p.iqama}${p.approx ? " (تقريبي)" : ""}` : null;
-    }).filter(Boolean)).slice(0, 8).join("، ");
+    const badTimes = rawMosques().filter(hasPos).flatMap(m => (m.prayers || []).map((p, i) => {
+      if (!p || p.approx || (i === 3 && typeof p.after_sunset === "number")) return null;
+      const t = toMin(p.iqama);
+      return t >= 0 && (t < IQAMA_RANGES[i][0] || t > IQAMA_RANGES[i][1]) ? `${m.name}: ${["الفجر", "الظهر", "العصر", "المغرب", "العشاء"][i]} ${p.iqama}` : null;
+    }).concat(!(m.prayers && m.prayers[1] && m.prayers[1].jumuah_approx) && validTime(m.jumuah) && !timeInRange(m.jumuah, 5) ? [`${m.name}: الجمعة ${m.jumuah}`] : [])
+      .filter(Boolean)).slice(0, 8).join("، ");
     let plan = "", hist = "";
     try {
       const items = JSON.parse((await Alarm.silentHistory()).items || "[]");
@@ -2943,7 +2963,7 @@ async function refreshSilentUi() {
       ${mark(bg)} الموقع «طوال الوقت» ${bg ? "" : "(دونه لا يعمل والتطبيق مغلق)"}<br>
       <b>${nxPlan ? "التجهيز القادم قبل الصلاة" : "الفحص القادم"}:</b> ${nx ? nx.toLocaleString("ar-u-nu-latn", { weekday: "long", hour: "numeric", minute: "2-digit" }) : "—"}<br>
       <b>آخر نتيجة:</b> ${escapeHtml(silentOutcome(log))}${plan}${hist}` +
-      (badTimes ? `<br><b>⚠ أوقات غير معقولة (يتجاهلها الصامت):</b> ${escapeHtml(badTimes)}` : "") +
+      (badTimes ? `<br><b>⚠ أوقات غير معقولة (يستعمل التطبيق مكانها الوقت الشائع، صحّحها):</b> ${escapeHtml(badTimes)}` : "") +
       (excl ? `<br><b>أماكن لا يصمت فيها:</b> ${excl} (من زر «لست في المسجد») <button class="linkBtn" id="exclClear">مسحها</button>` : "");
   }
   $("dndBtn").hidden = !settings.silentOn || dnd;

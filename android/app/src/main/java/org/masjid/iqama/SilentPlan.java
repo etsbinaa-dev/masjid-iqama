@@ -35,7 +35,7 @@ final class SilentPlan {
         // الصامت متوقف: نلغي فحوص التخطيط الأخير أيضاً
         if (table == null || table.length() == 0) {
             cancelDyn(c);
-            c.getSharedPreferences(PREFS, 0).edit().remove("dynIds").remove("dynAts").apply();
+            c.getSharedPreferences(PREFS, 0).edit().remove("dynIds").remove("dynAts").remove("dynPs").apply();
         }
     }
 
@@ -49,6 +49,17 @@ final class SilentPlan {
 
     /** وقت إقامة الصلاة p (0 الفجر، 1 الظهر، 2 العصر، 3 المغرب، 4 العشاء) لهذا المسجد في اليوم wd (1 الأحد ... 7 السبت). */
     private static int iqamaOf(JSONArray row, int p, int wd) {
+        if (p < 0 || p > 4) return -1;
+        int t = rawIqama(row, p, wd);
+        // وقت خارج حدود صلاته (مثل فجر في السادسة مساءً من خطأ في الإدخال) = لا وقت
+        return t >= LO[p] && t <= HI[p] ? t : -1;
+    }
+
+    // حدود معقولة لكل صلاة بالدقائق: الفجر، الظهر (والجمعة)، العصر، المغرب، العشاء
+    private static final int[] LO = {180, 660, 840, 960, 1080};
+    private static final int[] HI = {600, 960, 1110, 1230, 1439};
+
+    private static int rawIqama(JSONArray row, int p, int wd) {
         switch (p) {
             case 0: return row.optInt(2, -1);
             case 1: return wd == Calendar.FRIDAY ? row.optInt(6, -1) : row.optInt(3, -1);
@@ -95,13 +106,14 @@ final class SilentPlan {
      * فحص صامت وجدك بعيداً عن المساجد المجهّزة (انتقلت إلى حيّ آخر بعد التخطيط): نعيد التخطيط فوراً من موقعك الآن،
      * بلا طلب موقع جديد. (الخلل: خُطّط والجوال قرب مسجد الفرقان، ثم ذهب إلى مسجد الدهاه للجمعة فلم يُجهَّز له فحص)
      */
-    static void replan(Context c, Location loc) {
+    static void replan(Context c, Location loc, int checkPrayer) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
         long now = System.currentTimeMillis();
         if (!sp.contains("planPrayer") || sp.getInt("planDay", -1) != dayKey() || now - sp.getLong("replanAt", 0) < 2 * 60_000L) return;
         sp.edit().putLong("replanAt", now).apply();
         try {
-            plan(c, sp.getInt("planPrayer", 0), loc.getLatitude(), loc.getLongitude(), false);
+            // نعيد تخطيط صلاة الفحص نفسه (لا آخر صلاة خُطّط لها، فقد تكون فحوص صلاتين معاً)
+            plan(c, checkPrayer >= 0 ? checkPrayer : sp.getInt("planPrayer", 0), loc.getLatitude(), loc.getLongitude(), false);
         } catch (Exception ignored) {
         }
     }
@@ -141,9 +153,32 @@ final class SilentPlan {
             int iq = iqamaOf(t.optJSONArray((int) near.get(k)[1]), p, wd);
             if (iq >= 0 && iq + OFFSETS[OFFSETS.length - 1] >= nowMin) times.put(iq, true);
         }
-        // نلغي فحوص التخطيط السابق ونجدول الجديدة
-        cancelDyn(c);
-        JSONArray ids = new JSONArray(), ats = new JSONArray();
+        // نلغي فحوص التخطيط السابق لهذه الصلاة، ونُبقي فحوص صلاة أخرى لم يأتِ وقتها بعد
+        // (الخلل: تخطيط الفجر بوقت خاطئ في 2:29 مسح فحوص الظهر 2:30 فلم يصمت الجوال)
+        JSONArray ids = new JSONArray(), ats = new JSONArray(), ps = new JSONArray();
+        java.util.HashSet<Integer> kept = new java.util.HashSet<>();
+        try {
+            JSONArray oi = new JSONArray(sp.getString("dynIds", "[]")), oa = new JSONArray(sp.getString("dynAts", "[]")),
+                op = new JSONArray(sp.getString("dynPs", "[]"));
+            for (int i = 0; i < oi.length(); i++) {
+                int pp = op.optInt(i, -1);
+                long at0 = oa.optLong(i, 0);
+                if (pp >= 0 && pp != p && at0 > now) {
+                    ids.put(oi.optInt(i));
+                    ats.put(at0);
+                    ps.put(pp);
+                    kept.add(oi.optInt(i));
+                } else {
+                    IqamaAlarms.cancelAlarm(c, oi.optInt(i));
+                }
+            }
+        } catch (Exception e) {
+            cancelDyn(c);
+            ids = new JSONArray();
+            ats = new JSONArray();
+            ps = new JSONArray();
+            kept.clear();
+        }
         int id = DYN_FIRST;
         for (int iq : times.keySet()) {
             // كل مساجد المدينة التي إقامتها في هذا الوقت (فلو انتقلت إلى مسجد آخر بنفس الوقت يصمت أيضاً)
@@ -155,6 +190,7 @@ final class SilentPlan {
                 }
             }
             for (int off : OFFSETS) {
+                while (kept.contains(id)) id++;
                 if (id >= DYN_FIRST + DYN_MAX) break;
                 Calendar at = Calendar.getInstance();
                 at.set(Calendar.HOUR_OF_DAY, 0);
@@ -172,16 +208,18 @@ final class SilentPlan {
                     a.put("mins", leave ? Math.max(8, cap - Math.max(0, off)) : Math.max(off >= 8 ? 8 : 3, silentMin - off));
                     a.put("untilLeave", leave);
                     a.put("iq", iq);
+                    a.put("p", p);
                     a.put("mosques", mosques);
                     IqamaAlarms.setAlarm(c, a, ms);
                     ids.put(id);
                     ats.put(ms);
+                    ps.put(p);
                     id++;
                 } catch (Exception ignored) {
                 }
             }
         }
-        sp.edit().putString("dynIds", ids.toString()).putString("dynAts", ats.toString()).apply();
+        sp.edit().putString("dynIds", ids.toString()).putString("dynAts", ats.toString()).putString("dynPs", ps.toString()).apply();
         log(c, p, oldLoc ? "oldloc" : "ok", nearest, times.size());
         PrayerWidget.refresh(c);   // ودجت الصامت: موعد الفحص القادم
     }
