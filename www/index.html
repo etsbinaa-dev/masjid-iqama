@@ -1120,6 +1120,13 @@ let posFresh = !!(here && here.t && Date.now() - here.t < 3 * 60 * 1000);
 let current = null, currentWhy = "", currentDist = null;
 
 function validTime(v) { return typeof v === "string" && /^\d{1,2}:\d{2}$/.test(v); }
+// الحدود المعقولة لكل صلاة بالدقائق (الفجر، الظهر، العصر، المغرب، العشاء، الجمعة)
+const IQAMA_RANGES = [[180, 600], [660, 960], [840, 1110], [960, 1230], [1080, 1439], [660, 960]];
+function timeInRange(v, i) {
+  if (!validTime(v)) return false;
+  const t = Number(v.split(":")[0]) * 60 + Number(v.split(":")[1]);
+  return t >= IQAMA_RANGES[i][0] && t <= IQAMA_RANGES[i][1];
+}
 function validMosque(m) {
   return m && m.id && m.name && Array.isArray(m.prayers) && m.prayers.length === 5
     && m.prayers.every(p => validTime(p.iqama)) && validTime(m.jumuah);
@@ -2339,6 +2346,15 @@ function renderEdit(id, newPos) {
     if (!vals.every((v, i) => unk[i] || validTime(v)) || !(unkJ || validTime(j))) {
       $("fMsg").textContent = "أكمل الأوقات، أو اختر «لا أعرف» للصلاة التي لا تعرف وقتها."; return;
     }
+    {
+      const bad = [0, 1, 2, 3, 4].find(i => !unk[i] && !timeInRange(pad(vals[i]), i));
+      const badJ = bad === undefined && !unkJ && !timeInRange(pad(j), 5);
+      if (bad !== undefined || badJ) {
+        const k = badJ ? 5 : bad, nm = badJ ? "الجمعة" : PRAYER_LABELS[bad];
+        $("fMsg").textContent = `وقت ${nm} ${fmt12(pad(badJ ? j : vals[bad]))} غير معقول. يجب أن يكون بين ${fmt12(hhmm(IQAMA_RANGES[k][0]))} و${fmt12(hhmm(IQAMA_RANGES[k][1]))}. تأكد من الصباح والمساء.`;
+        return;
+      }
+    }
     const posForApprox = isMine ? parsePos($("fPos").value) : (m && hasPos(m) ? { lat: m.lat, lng: m.lng } : null);
     let ps = PRAYER_LABELS.map((n, i) => unk[i] ? { name: n, iqama: "12:00", approx: true } : { name: n, iqama: pad(vals[i]) });
     if (unkJ) ps[1].jumuah_approx = true;
@@ -2883,11 +2899,10 @@ async function refreshSilentUi() {
     let excl = 0;
     if (silentV3) { try { excl = (await Alarm.silentExclusions()).count || 0; } catch {} }
     // مساجد فيها وقت إقامة خارج حدود صلاته (مثل فجر بعد الظهر): ليصحّحها المشرف
-    const RANGES = [[180, 600], [660, 960], [840, 1110], [960, 1230], [1080, 1439]];
     const toMin = v => validTime(v) ? Number(v.split(":")[0]) * 60 + Number(v.split(":")[1]) : -1;
     const badTimes = allMosques().filter(hasPos).flatMap(m => (m.prayers || []).map((p, i) => {
       const t = toMin(p && p.iqama);
-      return t >= 0 && (t < RANGES[i][0] || t > RANGES[i][1]) ? `${m.name}: ${["الفجر", "الظهر", "العصر", "المغرب", "العشاء"][i]} ${p.iqama}${p.approx ? " (تقريبي)" : ""}` : null;
+      return t >= 0 && (t < IQAMA_RANGES[i][0] || t > IQAMA_RANGES[i][1]) ? `${m.name}: ${["الفجر", "الظهر", "العصر", "المغرب", "العشاء"][i]} ${p.iqama}${p.approx ? " (تقريبي)" : ""}` : null;
     }).filter(Boolean)).slice(0, 8).join("، ");
     let plan = "", hist = "";
     try {
