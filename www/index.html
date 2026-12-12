@@ -781,6 +781,9 @@
       <div class="silentStat" id="silentStat" hidden></div>
       <button class="moreBtn" id="silentTest" hidden>اختبر الآن وأنت داخل المسجد ‹</button>
       <button class="moreBtn" id="silentSim" hidden>🧪 تجربة هنا: اعتبر مكاني مسجداً (دقيقة واحدة) ‹</button>
+      <button class="moreBtn" id="diagCopy">📋 نسخ التقرير كاملاً ‹</button>
+      <div class="updated" id="diagCopyMsg"></div>
+      <textarea id="diagText" hidden readonly dir="auto" style="width:100%;height:12rem;font-size:.75rem"></textarea>
     </details>
     <div class="updated">مواقع بعض المساجد من خريطة © OpenStreetMap</div>
     <button class="linkBtn" id="adminBtn" hidden>دخول المشرف</button>
@@ -2978,6 +2981,53 @@ $("silentSim").onclick = async () => {
   } catch (e) { alert("تعذّرت التجربة: " + ((e && e.message) || e)); }
   btn.disabled = false; btn.textContent = label;
   refreshSilentUi();
+};
+// «نسخ التقرير»: كل ما في التشخيص مع السجلات الخام والأذونات، نصاً واحداً يُلصق في المحادثة
+async function buildDiagReport() {
+  const out = [], call = async (name, f) => { try { out.push(`${name}: ${JSON.stringify(await f())}`); } catch (e) { out.push(`${name}: تعذّر (${(e && e.message) || e})`); } };
+  out.push(`تقرير أوقات الإقامة — ${new Date().toLocaleString("ar-u-nu-latn")}`);
+  out.push(`النسخة ${appVersion} · ${navigator.userAgent}`);
+  await refreshSilentUi(); try { await refreshBgLoc(); } catch {}
+  for (const id of ["bgStat", "missStat", "silentStat"]) {
+    if ($(id).hidden) continue;
+    const c = $(id).cloneNode(true);
+    c.querySelectorAll("br").forEach(b => b.replaceWith("\n"));
+    c.querySelectorAll("summary").forEach(x => x.append("\n"));
+    c.querySelectorAll("button").forEach(x => x.remove());
+    out.push("—— " + id + " ——\n" + c.textContent.replace(/[ \t]+/g, " ").replace(/\n /g, "\n").replace(/\n{2,}/g, "\n").trim());
+  }
+  out.push("—— الإعدادات ——");
+  out.push(JSON.stringify({ on: settings.on, silentOn: settings.silentOn, silentMin: settings.silentMin, missOn: settings.missOn, perMin: settings.perMin, prayers: settings.prayers, pins: settings.pins || null }));
+  out.push(`المسجد الحالي: ${current ? current.mosqueName || current.name || "" : "—"} · السبب: ${currentWhy} · المسافة: ${currentDist}`);
+  out.push(`موقعي: ${here ? `${here.lat.toFixed(5)},${here.lng.toFixed(5)} ± ${here.acc || "?"}` : "—"} · مساجدي ${myMosques.length} · تعديلاتي ${Object.keys(overrides).length} · مساجد القاعدة ${baseMosques.length}`);
+  if (Alarm) {
+    out.push("—— النظام الداخلي ——");
+    await call("features", () => Alarm.features());
+    await call("dnd", () => Alarm.dndStatus());
+    await call("bgLocation", () => Alarm.bgLocationStatus());
+    await call("notif", () => Notif.checkPermissions());
+    await call("exact", () => Notif.checkExactNotificationSetting());
+    await call("silentNext", () => Alarm.silentNext());
+    await call("silentPlanLog", () => Alarm.silentPlanLog());
+    await call("silentLog", () => Alarm.silentLog());
+    await call("silentHistory", () => Alarm.silentHistory());
+    await call("bgLastPos", () => Alarm.bgLastPos());
+    await call("bgLog", () => Alarm.bgLog());
+    await call("missLog", () => Alarm.missLog());
+    await call("silentExclusions", () => Alarm.silentExclusions());
+  }
+  return out.join("\n");
+}
+$("diagCopy").onclick = async () => {
+  const btn = $("diagCopy"); btn.disabled = true; $("diagCopyMsg").textContent = "جارٍ تجهيز التقرير…";
+  let text = "";
+  try { text = await buildDiagReport(); } catch (e) { text = "تعذّر تجهيز التقرير: " + ((e && e.message) || e); }
+  const ta = $("diagText"); ta.value = text; ta.hidden = false;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {}
+  if (!ok) { try { ta.focus(); ta.select(); ok = document.execCommand("copy"); } catch {} }
+  $("diagCopyMsg").textContent = ok ? "✅ نُسخ التقرير. الصقه الآن في المحادثة." : "لم يُنسخ تلقائياً: اضغط مطوّلاً على النص أدناه واختر «تحديد الكل» ثم «نسخ».";
+  btn.disabled = false;
 };
 $("silentOn").onchange = e => { settings.silentOn = e.target.checked; store.set("settings", settings); refreshSilentUi(); scheduleAll(); };
 $("silentMin").onchange = e => { settings.silentMin = Number(e.target.value); store.set("settings", settings); scheduleAll(); };
