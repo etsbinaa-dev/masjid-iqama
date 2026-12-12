@@ -7,7 +7,7 @@ import java.util.List;
  * عقل الصامت (بلا أندرويد، فيُختبر خارج الجوال): في كل «استيقاظ» يأخذ الموقع والحالة،
  * ويقرر: يصمت الجوال، أو يرجع الصوت، أو لا شيء، ومتى يستيقظ مرة أخرى.
  *
- * الحالات: راحة (لا صلاة قريبة) ← مراقبة (قرب وقت صلاة) ← صامت (داخل المسجد) ← خرجت (لا صمت لنفس الإقامة).
+ * الحالات: راحة (لا صلاة قريبة) ← مراقبة (قرب وقت صلاة) ← صامت حتى الإقامة + المدة ← لا صمت مرة أخرى لنفس الإقامة.
  *
  * صف الجدول: [lat, lng, fajr, dhuhr, asr, isha, jumuah, maghrib(الأحد) ... maghrib(السبت)] بالدقائق، و-1 = لا وقت.
  */
@@ -22,12 +22,6 @@ final class SilentCore {
     static final int WIN_BEFORE = 10, WIN_AFTER = 15;
     // المراقبة تبدأ قبل أبكر إقامة في المدينة بنصف ساعة
     static final int WATCH_BEFORE = 30;
-    // الصلاة تنتهي غالباً بعد الإقامة بعشر دقائق
-    static final int PRAYER_MIN = 10;
-    // الخروج: بعيد بوضوح (120 م ودقة 50 م)، أو قريب (70 م بدقة 20 م) بعد الصلاة فقط
-    static final float LEAVE_M = 120f, LEAVE_SURE_M = 80f, LEAVE_ACC = 50f;
-    static final float NEAR_LEAVE_M = 70f, NEAR_LEAVE_SURE_M = 50f, NEAR_LEAVE_ACC = 20f;
-    static final long CONFIRM_MS = 50_000L;
     // بعد الخروج ورجوع الصوت: لا صمت لنفس الإقامة 45 دقيقة (مررت بالسيارة أمام المسجد)
     static final long AFTER_LEFT_MS = 45 * 60_000L;
     // حدود معقولة لكل صلاة بالدقائق: الفجر، الظهر والجمعة، العصر، المغرب، العشاء
@@ -127,14 +121,6 @@ final class SilentCore {
         return -1;
     }
 
-    private static boolean awayStrict(double d, float acc) {
-        return acc <= LEAVE_ACC && d >= LEAVE_M && d - acc >= LEAVE_SURE_M;
-    }
-
-    private static boolean awayNear(double d, float acc) {
-        return acc <= NEAR_LEAVE_ACC && d >= NEAR_LEAVE_M && d - acc >= NEAR_LEAVE_SURE_M;
-    }
-
     /**
      * القرار. now: الوقت الآن. fix: الموقع (أو null). silentMin: مدة الصامت (0 = حتى أخرج من المسجد).
      * excluded: هذا المكان من «لست في المسجد». يعدّل s.
@@ -152,38 +138,11 @@ final class SilentCore {
         day0.set(Calendar.MILLISECOND, 0);
         if (fix != null) o.acc = fix.acc;
 
-        // ===== صامت: هل خرجت من المسجد؟ =====
+        // ===== صامت: لا كشف للخروج (غير دقيق قرب البيوت)؛ يرجع الصوت في موعده المحدد من الإقامة =====
         if (s.session) {
             o.iq = s.silIq;
-            int since = s.silIq >= 0 ? ((nowMin - s.silIq) % 1440 + 1440) % 1440 : -1;
-            boolean inPrayer = since >= 0 && since < 720 ? since < PRAYER_MIN : now - s.silAt < (PRAYER_MIN + 2) * 60_000L;
-            if (fix == null || fix.acc > LEAVE_ACC) {
-                o.why = fix == null ? "noloc" : "weak";
-                o.next = now + 2 * 60_000L;
-            } else {
-                double d = dist(fix.lat, fix.lng, s.silLat, s.silLng);
-                o.d = (float) d;
-                // أثناء الصلاة لا يُقبل إلا ابتعاد واضح جداً؛ بعدها يكفي الخروج القريب (بيت قرب المسجد)
-                boolean away = awayStrict(d, fix.acc) || (!inPrayer && now - s.silAt >= 8 * 60_000L && awayNear(d, fix.acc));
-                if (!away) {
-                    s.awayAt = 0;
-                    o.why = "inside";
-                    o.next = now + (inPrayer ? 3 : 2) * 60_000L;
-                } else if (s.awayAt > 0 && now - s.awayAt >= CONFIRM_MS) {
-                    s.awayAt = 0;
-                    s.leftIq = s.silIq;
-                    s.leftWhen = now;
-                    o.act = "restore";
-                    o.why = "left";
-                    o.next = now + 60_000L;
-                } else {
-                    if (s.awayAt <= 0) s.awayAt = now;
-                    o.why = "awayOnce";
-                    o.next = now + 60_000L;
-                }
-            }
-            // بعد الإرجاع الأقصى نتابع المراقبة
-            if (s.until > now && o.next > s.until + 30_000L) o.next = s.until + 30_000L;
+            o.why = "wait";
+            o.next = s.until > now ? s.until + 30_000L : now + 60_000L;
             return o;
         }
         s.awayAt = 0;
@@ -267,11 +226,16 @@ final class SilentCore {
             } else if (s.leftIq == inIq && now - s.leftWhen < AFTER_LEFT_MS) {
                 o.why = "afterLeft";
             } else {
-                o.act = "silence";
-                o.why = "silence";
+                // يرجع الصوت بعد الإقامة بالمدة المختارة (15 دقيقة عادةً)، والجمعة بعشر دقائق زيادة (25)
                 boolean friday = inP == 1 && wd == Calendar.FRIDAY;
-                o.until = silentMin <= 0 ? now + (friday ? 90 : 60) * 60_000L
-                    : Math.max(atMin(day0, inIq + silentMin), now + 3 * 60_000L);
+                int mins = (silentMin <= 0 ? 15 : silentMin) + (friday ? 10 : 0);
+                o.until = atMin(day0, inIq + mins);
+                if (o.until - now >= 2 * 60_000L) {
+                    o.act = "silence";
+                    o.why = "silence";
+                } else {
+                    o.why = "late";   // وصلت والصلاة على وشك الانتهاء: لا داعي
+                }
             }
             o.next = now + 3 * 60_000L;
             s.lastD = (float) inD;

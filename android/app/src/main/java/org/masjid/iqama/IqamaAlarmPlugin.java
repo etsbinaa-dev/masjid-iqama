@@ -153,6 +153,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("notifTimeout", true);
         r.put("silentFast", true);
         r.put("silentV5", true);
+        r.put("silentFixed", true);
         call.resolve(r);
     }
 

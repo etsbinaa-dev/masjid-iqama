@@ -126,6 +126,11 @@ final class SilentEngine {
         }
         // أمان: إن لم يُجدول الاستيقاظ التالي لأي سبب، نستيقظ بعد 5 دقائق
         armAt(c, System.currentTimeMillis() + 5 * 60_000L);
+        // صامت الآن: ينتظر موعد الإرجاع، بلا موقع
+        if (sp.contains("before")) {
+            decide(c, null, false, done);
+            return;
+        }
         if (!LocationCheck.allowed(c)) {
             decide(c, null, true, done);
             return;
@@ -146,7 +151,7 @@ final class SilentEngine {
             Runnable fin = done;
             if ("silence".equals(o.act) && fix != null) {
                 int mins = (int) Math.max(1, Math.round((o.until - now) / 60_000.0));
-                sp.edit().putBoolean("untilLeave", sp.getInt("silentMin", 15) <= 0).apply();
+                sp.edit().putBoolean("untilLeave", false).apply();
                 String mode = SilentMode.silenceNow(c, mins, fix.lat, fix.lng, o.iq);
                 if (mode == null) {
                     // صامت أصلاً بيدك: لا نلمسه، ولا نحاول مرة أخرى لهذه الإقامة

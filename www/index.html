@@ -707,7 +707,7 @@
 
     <div class="grp" id="silentBox" hidden>
       <div class="grpTitle">الصامت في المسجد</div>
-      <label for="silentOn"><span class="lt">صامت وقت الإقامة<small>إن كنت داخل مسجد، ثم يرجع الصوت كما كان بعد المدة أو فور خروجك منه</small></span>
+      <label for="silentOn"><span class="lt">صامت وقت الإقامة<small>إن كنت داخل مسجد، ثم يرجع الصوت كما كان بعد الإقامة بالمدة المختارة (والجمعة بعشر دقائق زيادة)</small></span>
         <input type="checkbox" id="silentOn">
       </label>
       <label for="silentMin" id="silentMinRow">المدة بعد الإقامة
@@ -715,7 +715,6 @@
           <option value="10">10 دقائق</option>
           <option value="15">15 دقيقة</option>
           <option value="20">20 دقيقة</option>
-          <option value="0" id="silentLeaveOpt" hidden>حتى أخرج من المسجد</option>
         </select>
       </label>
     </div>
@@ -936,7 +935,8 @@ if (settings.snoozeMin === undefined) settings.snoozeMin = 5;
 if (settings.silentOn === undefined) settings.silentOn = false;
 // المدة الافتراضية 15 دقيقة: بعض المساجد ينتظر الإمام 5 دقائق بعد الإقامة إن تأخر.
 // من كان على 10 (الافتراضي القديم) ينتقل مرة واحدة إلى 15، ويبقى حراً في تغييرها بعد ذلك
-if (settings.silentMin == null) settings.silentMin = 15;
+// «حتى أخرج من المسجد» (0) أُلغي: كشف الخروج غير دقيق قرب البيوت، فيصير 15 دقيقة بعد الإقامة
+if (!settings.silentMin) settings.silentMin = 15;
 if (!settings.silentMin15) { if (settings.silentMin === 10) settings.silentMin = 15; settings.silentMin15 = true; store.set("settings", settings); }
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
@@ -2853,7 +2853,6 @@ if (Alarm) Alarm.features().then(f => {
     posFresh = false;   // يبقى GPS يحدّث الموقع حين يصل
   }).catch(() => {});
   // «حتى أخرج من المسجد» يحتاج النظام الداخلي 36 (التخطيط الجديد مع فحص الخروج)
-  $("silentLeaveOpt").hidden = !(f && f.silentLeave);
   missOk = !!(f && f.miss); $("missRow").hidden = !missOk;
   missLogOk = !!(f && f.missLog); refreshMissStat();
   bgLogOk = !!(f && f.bgLog); refreshBgStat();
@@ -2918,7 +2917,7 @@ function engineLine(e) {
     silence: `صمت الجوال${iq} (المسجد على بعد ${d})`, already: `الجوال صامت أصلاً${iq}`,
     inside: `ما زلت في المسجد (${d} من مكان الصمت)`, awayOnce: `بعيد عن مكان الصمت ${d}، أتأكد بعد دقيقة`,
     left: `خرجت من المسجد (${d}) فرجع الصوت`, far: `مراقبة: أقرب مسجد ${d}`, none: "لا مساجد قريبة لهذه الصلاة",
-    idle: "لا صلاة قريبة", excluded: `مكان مستثنى (${d})`, afterLeft: `خرجت قبل قليل${iq} فلم يصمت مرة أخرى`,
+    idle: "لا صلاة قريبة", wait: `صامت حتى موعد رجوع الصوت${iq}`, late: `وصلت والصلاة على وشك الانتهاء${iq}`, excluded: `مكان مستثنى (${d})`, afterLeft: `خرجت قبل قليل${iq} فلم يصمت مرة أخرى`,
     weak: `دقة الموقع ضعيفة (${d || "±" + e.a})`, noloc: "تعذّر الموقع", noperm: "لا إذن للموقع «طوال الوقت»"
   }[e.o] || e.o;
   return `${txt}${e.n > 0 ? ` ← التالي ${t(e.n)}` : ""}`;
