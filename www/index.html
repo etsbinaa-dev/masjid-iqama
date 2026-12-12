@@ -2546,8 +2546,11 @@ function buildSilentTable() {
       const day = new Date(now); day.setDate(now.getDate() + ((wd - 1 - now.getDay() + 7) % 7));
       mg.push(toM(maghribOn(m, day)));
     }
-    out.push([+m.lat.toFixed(5), +m.lng.toFixed(5), toM(P[0] && P[0].iqama), toM(P[1] && P[1].iqama), toM(P[2] && P[2].iqama),
-      toM(P[4] && P[4].iqama), toM(m.jumuah), ...mg]);
+    // وقت خارج حدود صلاته (مثل فجر مكتوب 14:30) يُهمَل: كان «تخطيط الفجر» يعمل وقت الظهر فيلغي فحوص الظهر
+    const ok = (t, lo, hi) => t >= lo && t <= hi ? t : -1;
+    out.push([+m.lat.toFixed(5), +m.lng.toFixed(5), ok(toM(P[0] && P[0].iqama), 180, 600), ok(toM(P[1] && P[1].iqama), 660, 960),
+      ok(toM(P[2] && P[2].iqama), 840, 1110), ok(toM(P[4] && P[4].iqama), 1080, 1439), ok(toM(m.jumuah), 660, 960),
+      ...mg.map(t => ok(t, 960, 1230))]);
   }
   return out;
 }
