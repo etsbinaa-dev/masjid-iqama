@@ -20,6 +20,8 @@ final class SilentCore {
     static final double NEAR_M = 4000;
     // يصمت من قبل الإقامة بعشر دقائق إلى بعدها بربع ساعة
     static final int WIN_BEFORE = 10, WIN_AFTER = 15;
+    // الجمعة: وقتها المسجّل هو بدء الخطبة، فيرجع الصوت بعد 30 دقيقة منه، ويصمت لمن وصل حتى قبيل ذلك
+    static final int FRIDAY_MIN = 30, FRIDAY_AFTER = 27;
     // المراقبة تبدأ قبل أبكر إقامة في المدينة بنصف ساعة
     static final int WATCH_BEFORE = 30;
     // بعد الخروج ورجوع الصوت: لا صمت لنفس الإقامة 45 دقيقة (مررت بالسيارة أمام المسجد)
@@ -154,10 +156,11 @@ final class SilentCore {
         for (int p = 0; p < 5; p++) {
             int[] r = cityRange(table, p, wd);
             if (r == null) continue;
-            if (nowMin >= r[0] - WATCH_BEFORE && nowMin <= r[1] + WIN_AFTER) {
+            int after = p == 1 && wd == Calendar.FRIDAY ? FRIDAY_AFTER : WIN_AFTER;
+            if (nowMin >= r[0] - WATCH_BEFORE && nowMin <= r[1] + after) {
                 active[p] = true;
                 any = true;
-                windowEnd = Math.max(windowEnd, r[1] + WIN_AFTER);
+                windowEnd = Math.max(windowEnd, r[1] + after);
             }
         }
         if (!any) {
@@ -190,7 +193,7 @@ final class SilentCore {
             for (int p = 0; p < 5; p++) {
                 if (!active[p]) continue;
                 int iq = iqamaOf(row, p, wd);
-                if (iq < 0 || nowMin > iq + WIN_AFTER) continue;
+                if (iq < 0 || nowMin > iq + (p == 1 && wd == Calendar.FRIDAY ? FRIDAY_AFTER : WIN_AFTER)) continue;
                 if (dmin < 0 || d < dmin) dmin = d;
                 boolean open = nowMin >= iq - WIN_BEFORE;
                 if (open && d <= IN_M && (inD < 0 || d < inD)) {
@@ -226,9 +229,9 @@ final class SilentCore {
             } else if (s.leftIq == inIq && now - s.leftWhen < AFTER_LEFT_MS) {
                 o.why = "afterLeft";
             } else {
-                // يرجع الصوت بعد الإقامة بالمدة المختارة (15 دقيقة عادةً)، والجمعة بعشر دقائق زيادة (25)
+                // يرجع الصوت بعد الإقامة بالمدة المختارة (15 دقيقة عادةً)، والجمعة بعد 30 دقيقة من بدء الخطبة
                 boolean friday = inP == 1 && wd == Calendar.FRIDAY;
-                int mins = (silentMin <= 0 ? 15 : silentMin) + (friday ? 10 : 0);
+                int mins = friday ? FRIDAY_MIN : (silentMin <= 0 ? 15 : silentMin);
                 o.until = atMin(day0, inIq + mins);
                 if (o.until - now >= 2 * 60_000L) {
                     o.act = "silence";
