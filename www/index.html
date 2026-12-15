@@ -399,6 +399,33 @@
   .settings input[type=checkbox]::before { content:""; position:absolute; top:3px; right:3px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:right .2s; }
   .settings input[type=checkbox]:checked { background:var(--accent); }
   .settings input[type=checkbox]:checked::before { right:23px; }
+  /* الإعدادات: كل قسم بطاقة واحدة وأسطرها مفصولة بخط رفيع */
+  .settings .sec { background:var(--card); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
+  .settings .sec:not(:has(> :not([hidden]))), .settings .secT.empty { display:none; }
+  .settings .sec .grp { display:flex; flex-direction:column; gap:0; }
+  .settings .sec label, .settings .sec .rowc, .settings .sec .rowBtn { background:none !important; border:none !important; border-radius:0; padding:12px 14px; min-height:52px; }
+  .settings .sec label + label, .settings .sec label + .grp:not([hidden]), .settings .sec .grp:not([hidden]) + label,
+  .settings .sec .grp > * + *:not([hidden]):not(.prRows):not(.moreBtn), .settings .sec .grp + .rowBtn, .settings .sec label + .rowBtn,
+  .settings .sec .rowBtn + .rowBtn, .settings .sec .grp + .grp:not([hidden]), .settings .sec label + .grp:not([hidden]) { border-top:1px solid var(--hair) !important; }
+  .settings .sec .moreBtn { padding:0 14px 10px; margin-top:-6px; border:none !important; background:none !important; box-shadow:none; }
+  .settings .sec .prRows { padding:0 14px 12px; border-top:none !important; }
+  .settings .sec .prRows label { background:var(--card2) !important; border-radius:10px; min-height:0; padding:8px 10px; }
+  .settings .sec .rowBtn .lt small { display:block; }
+  .settings label > select { max-width:58%; }
+  .settings .navRow { display:flex; align-items:center; gap:10px; padding:12px 14px; min-height:56px; cursor:pointer; }
+  .settings .navRow[hidden] { display:none; }
+  .settings .navRow .lt { flex:1; font-size:1rem; }
+  .settings .sec > * + *:not([hidden]) { border-top:1px solid var(--hair) !important; }
+  .settings .chev { color:var(--muted); font-size:1.3rem; line-height:1; }
+  .settings .sub[hidden], #setMain[hidden] { display:none; }
+  .settings .sub { display:grid; gap:12px; }
+  .settings .subHead { display:flex; align-items:center; gap:10px; }
+  .settings .subHead b { font-size:1.15rem; }
+  .settings .subNote { color:var(--muted); font-size:.85rem; line-height:1.6; padding:0 4px; }
+  .settings .subNote:empty, .settings .subNote[hidden] { display:none; }
+  #widgetBox[hidden] + #widgetSec { display:none; }
+  #setMain { display:grid; gap:12px; }
+  #setMain[hidden] ~ .updated, #setMain[hidden] ~ #diagBox, #setMain[hidden] ~ #adminBtn { display:none; }
   .permCard { border:1px dashed var(--gold1, var(--accent)); border-radius:14px; padding:10px 12px; display:grid; gap:8px; }
   .permCard[hidden], .permRow[hidden] { display:none; }
   .permT { color:var(--gold1, var(--accent)); font-size:.85rem; font-weight:700; }
@@ -470,7 +497,7 @@
   .tChips span { white-space:nowrap; }
   .prRows label:last-child:nth-child(odd) { grid-column:1 / -1; }
   .prRows[hidden] { display:none; }
-  #silentBox { display:flex; flex-direction:column; gap:10px; }
+  #silentBox:not(.navRow) { display:flex; flex-direction:column; gap:10px; }
   #silentBox[hidden], #silentMinRow[hidden] { display:none; }
   .silentStat { background:var(--card); border-radius:12px; padding:10px 14px; font-size:.85rem; line-height:1.8; color:var(--muted); }
   .silentStat[hidden] { display:none; }
@@ -667,112 +694,132 @@
       <button class="permRow" id="exactBtn" hidden><span>⏰ التنبيه في الوقت الدقيق<small>دونه قد يتأخر التنبيه دقائق</small></span><b>اسمح ‹</b></button>
     </div>
 
-    <div class="grpTitle">التنبيهات</div>
-    <label for="notifyOn"><span class="lt">تفعيل التنبيه<small id="notifyStatus"></small></span>
-      <input type="checkbox" id="notifyOn">
-    </label>
-    <label for="missOn" id="missRow" hidden><span class="lt">فاتتك الجماعة؟<small>إن لم تكن في المسجد وقت الإقامة، يدلّك بإشعار على مسجد قريب يقيم بعد قليل</small></span>
-      <input type="checkbox" id="missOn">
-    </label>
-    <div class="grp" id="notifyOpts">
-      <label for="allMin">قبل الإقامة
-        <select id="allMin"></select>
-      </label>
-      <button class="moreBtn" id="customBtn">تخصيص لكل صلاة ‹</button>
-      <div class="prRows" id="prayerRows" hidden></div>
-      <label for="soundSel">الصوت
-        <select id="soundSel">
-          <option value="hayya">حي على الصلاة</option>
-          <option value="chime">جرس هادئ</option>
-          <option value="vibrate">اهتزاز فقط</option>
-        </select>
-      </label>
-      <div class="rowc" id="fajrSoundBox" hidden>
-        <span>صوت الفجر</span>
-        <span class="inl"><button class="playBtn" id="fajrTest" type="button" aria-label="استمع للأذان">▶</button>
-        <select id="fajrSoundSel">
-          <option value="same">مثل باقي الصلوات</option>
-          <option value="adhan">الأذان كاملاً</option>
-        </select></span>
-      </div>
-      <label for="snoozeSel" id="snoozeRow" hidden>زر «ذكّرني»
-        <select id="snoozeSel">
-          <option value="3">بعد 3 دقائق</option>
-          <option value="5">بعد 5 دقائق</option>
-          <option value="10">بعد 10 دقائق</option>
-          <option value="0">بلا زر</option>
-        </select>
-      </label>
+    <div id="setMain">
+    <div class="sec">
+      <div class="navRow" data-sub="subNotify"><span class="lt">🔔 تنبيه الإقامة<small id="sumNotify"></small></span>
+        <input type="checkbox" id="notifyOn" aria-label="تفعيل التنبيه"><span class="chev">‹</span></div>
+      <div class="navRow" data-sub="subSilent" id="silentBox" hidden><span class="lt">🔕 الصامت في المسجد<small id="sumSilent"></small></span>
+        <input type="checkbox" id="silentOn" aria-label="الصامت في المسجد"><span class="chev">‹</span></div>
+      <label for="missOn" id="missRow" hidden><span class="lt">🚶 فاتتك الجماعة؟<small>يدلّك على مسجد قريب يقيم بعد قليل</small></span>
+        <input type="checkbox" id="missOn"><span class="chev" style="visibility:hidden">‹</span></label>
+      <div class="navRow" data-sub="subRem"><span class="lt">📿 التذكيرات<small id="sumRem"></small></span><span class="chev">‹</span></div>
+      <div class="navRow" data-sub="subView"><span class="lt">🎨 العرض والودجت<small id="sumView"></small></span><span class="chev">‹</span></div>
     </div>
-
-    <div class="grp" id="silentBox" hidden>
-      <div class="grpTitle">الصامت في المسجد</div>
-      <label for="silentOn"><span class="lt">صامت وقت الإقامة<small>إن كنت داخل مسجد، ثم يرجع الصوت كما كان بعد الإقامة بالمدة المختارة (والجمعة بعد نصف ساعة من بدء الخطبة)</small></span>
-        <input type="checkbox" id="silentOn">
-      </label>
-      <label for="silentMin" id="silentMinRow">المدة بعد الإقامة
-        <select id="silentMin">
-          <option value="10">10 دقائق</option>
-          <option value="12">12 دقيقة</option>
-          <option value="15">15 دقيقة</option>
-          <option value="20">20 دقيقة</option>
-        </select>
-      </label>
-    </div>
-
-    <div class="grpTitle">التذكيرات</div>
-    <label for="adhkarRemind"><span class="lt">أذكار الصباح والمساء<small>بعد إقامة الفجر والعصر بنصف ساعة</small></span>
-      <input type="checkbox" id="adhkarRemind">
-    </label>
-    <label for="fridayRemind"><span class="lt">يوم الجمعة<small>سورة الكهف والصلاة على النبي ﷺ</small></span>
-      <input type="checkbox" id="fridayRemind">
-    </label>
-
-    <div class="grp" id="widgetBox" hidden>
-      <div class="grpTitle">الودجت على شاشة الجوال</div>
-      <label for="widgetAlpha">الشفافية
-        <select id="widgetAlpha">
-          <option value="0">معتم</option>
-          <option value="1">25%</option>
-          <option value="2">50%</option>
-          <option value="3">75%</option>
-          <option value="4">100% (بلا خلفية)</option>
-        </select>
-      </label>
-      <label for="widgetBand"><span class="lt">شريط الزخرفة<small>في أعلى الودجت</small></span>
-        <input type="checkbox" id="widgetBand">
-      </label>
-    </div>
-
-    <div class="grpTitle">المظهر</div>
-    <label for="fontSel">حجم الخط
-      <select id="fontSel">
-        <option value="15">صغير</option>
-        <option value="16">عادي</option>
-        <option value="18">كبير</option>
-        <option value="20">كبير جداً</option>
-      </select>
-    </label>
-    <label for="themeSel">الألوان
-      <select id="themeSel">
-        <option value="ottoman">عثماني (أزرق وذهبي)</option>
-        <option value="light">فاتح</option>
-      </select>
-    </label>
-    <label for="hijriAdj"><span class="lt">تعديل التاريخ الهجري<small>إن خالف رؤية الهلال في بلدك</small></span>
-      <select id="hijriAdj">
-        <option value="-1">يوم أقل</option>
-        <option value="0">بدون تعديل</option>
-        <option value="1">يوم أكثر</option>
-      </select>
-    </label>
-
-    <button class="rowBtn" id="screenBtn" hidden><span>🕌 وضع شاشة المسجد<small style="display:block;font-size:.78rem;color:var(--muted)">الساعة والأوقات بشاشة كاملة، تبقى مضاءة</small></span><span class="val">افتح ‹</span></button>
 
     <div class="grpTitle" id="aboutTitle">حول التطبيق</div>
-    <button class="rowBtn" id="shareApp"><span>📤 شارك التطبيق</span><span class="val">واتساب ‹</span></button>
-    <button class="rowBtn" id="checkUpdBtn"><span id="verText">النسخة</span><span class="val">البحث عن تحديث ‹</span></button>
-    <div class="updated" id="otaStatus"></div>
+    <div class="sec">
+      <button class="rowBtn" id="checkUpdBtn"><span class="lt"><span id="verText">النسخة</span><small id="otaStatus"></small></span><span class="val">البحث عن تحديث ‹</span></button>
+      <button class="rowBtn" id="shareApp"><span>📤 شارك التطبيق</span><span class="val">واتساب ‹</span></button>
+    </div>
+    </div>
+
+    <div class="sub" id="subNotify" hidden>
+      <div class="subHead"><button class="backBtn subBack"><svg class="si" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>رجوع</button><b>تنبيه الإقامة</b></div>
+      <div class="subNote" id="notifyStatus"></div>
+      <div class="sec">
+      <div class="grp" id="notifyOpts">
+        <label for="allMin">قبل الإقامة
+          <select id="allMin"></select>
+        </label>
+        <button class="moreBtn" id="customBtn">تخصيص لكل صلاة ‹</button>
+        <div class="prRows" id="prayerRows" hidden></div>
+        <label for="soundSel">الصوت
+          <select id="soundSel">
+            <option value="hayya">حي على الصلاة</option>
+            <option value="chime">جرس هادئ</option>
+            <option value="vibrate">اهتزاز فقط</option>
+          </select>
+        </label>
+        <div class="rowc" id="fajrSoundBox" hidden>
+          <span>صوت الفجر</span>
+          <span class="inl"><button class="playBtn" id="fajrTest" type="button" aria-label="استمع للأذان">▶</button>
+          <select id="fajrSoundSel">
+            <option value="same">مثل باقي الصلوات</option>
+            <option value="adhan">الأذان كاملاً</option>
+          </select></span>
+        </div>
+        <label for="snoozeSel" id="snoozeRow" hidden>زر «ذكّرني»
+          <select id="snoozeSel">
+            <option value="3">بعد 3 دقائق</option>
+            <option value="5">بعد 5 دقائق</option>
+            <option value="10">بعد 10 دقائق</option>
+            <option value="0">بلا زر</option>
+          </select>
+        </label>
+      </div>
+      </div>
+      <div class="subNote" id="notifyOffNote">التنبيه متوقف. شغّله من الصفحة السابقة لتظهر خياراته.</div>
+    </div>
+
+    <div class="sub" id="subSilent" hidden>
+      <div class="subHead"><button class="backBtn subBack"><svg class="si" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>رجوع</button><b>الصامت في المسجد</b></div>
+      <div class="subNote">إن كنت داخل مسجد وقت الإقامة يصمت الجوال، ثم يرجع الصوت كما كان بعد المدة المختارة. والجمعة يرجع بعد نصف ساعة من بدء الخطبة.</div>
+      <div class="sec">
+        <label for="silentMin" id="silentMinRow">يرجع الصوت بعد الإقامة بـ
+          <select id="silentMin">
+            <option value="10">10 دقائق</option>
+            <option value="12">12 دقيقة</option>
+            <option value="15">15 دقيقة</option>
+            <option value="20">20 دقيقة</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="sub" id="subRem" hidden>
+      <div class="subHead"><button class="backBtn subBack"><svg class="si" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>رجوع</button><b>التذكيرات</b></div>
+      <div class="sec">
+        <label for="adhkarRemind"><span class="lt">أذكار الصباح والمساء<small>بعد إقامة الفجر والعصر بنصف ساعة</small></span>
+          <input type="checkbox" id="adhkarRemind">
+        </label>
+        <label for="fridayRemind"><span class="lt">يوم الجمعة<small>سورة الكهف والصلاة على النبي ﷺ</small></span>
+          <input type="checkbox" id="fridayRemind">
+        </label>
+      </div>
+    </div>
+
+    <div class="sub" id="subView" hidden>
+      <div class="subHead"><button class="backBtn subBack"><svg class="si" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>رجوع</button><b>العرض والودجت</b></div>
+      <div class="sec">
+        <label for="fontSel">حجم الخط
+          <select id="fontSel">
+            <option value="15">صغير</option>
+            <option value="16">عادي</option>
+            <option value="18">كبير</option>
+            <option value="20">كبير جداً</option>
+          </select>
+        </label>
+        <label for="themeSel">الألوان
+          <select id="themeSel">
+            <option value="ottoman">عثماني (أزرق وذهبي)</option>
+            <option value="light">فاتح</option>
+          </select>
+        </label>
+        <label for="hijriAdj"><span class="lt">التاريخ الهجري<small>إن خالف رؤية الهلال في بلدك</small></span>
+          <select id="hijriAdj">
+            <option value="-1">يوم أقل</option>
+            <option value="0">بدون تعديل</option>
+            <option value="1">يوم أكثر</option>
+          </select>
+        </label>
+      </div>
+      <div class="grpTitle grp" id="widgetBox" hidden>الودجت على شاشة الجوال</div>
+      <div class="sec" id="widgetSec">
+        <label for="widgetAlpha">الشفافية
+          <select id="widgetAlpha">
+            <option value="0">معتم</option>
+            <option value="1">25%</option>
+            <option value="2">50%</option>
+            <option value="3">75%</option>
+            <option value="4">100% (بلا خلفية)</option>
+          </select>
+        </label>
+        <label for="widgetBand"><span class="lt">شريط الزخرفة<small>في أعلى الودجت</small></span>
+          <input type="checkbox" id="widgetBand">
+        </label>
+      </div>
+      <button class="rowBtn" id="screenBtn" hidden><span class="lt">🕌 وضع شاشة المسجد<small>الساعة والأوقات بشاشة كاملة، تبقى مضاءة</small></span><span class="val">افتح ‹</span></button>
+    </div>
     <div class="updated" id="updated"></div>
     <details class="diag" id="diagBox" hidden>
       <summary>تشخيص</summary>
@@ -2879,6 +2926,7 @@ if (Alarm) Alarm.features().then(f => {
   $("widgetBox").hidden = !(f && f.widget3);
   if (f && f.silentRestore) Alarm.silentRestoreIfDue().catch(() => {});
   $("silentBox").hidden = !silentSupported;
+  syncStatusBar();
   if (silentSupported) { refreshSilentUi(); refreshSilentNow(); }
   // الصامت يحتاج فحوصه في الجدول، والودجت يحتاج أوقات المساجد مع كل موضع: نعيد الضبط مرة
   if ((silentSupported && settings.silentOn) || widgetOk || (missOk && settings.missOn)) scheduleAll();
@@ -3338,6 +3386,7 @@ document.querySelectorAll(".adhkarBtn[data-sec]").forEach(b => { b.onclick = () 
 $("adhkarBack").onclick = () => history.back();
 // زر الرجوع في الجوال يغلق صفحة الأذكار بدل إغلاق التطبيق
 window.addEventListener("popstate", () => {
+  if (closeSub()) { if (subGoHome) { subGoHome = false; history.back(); } return; }
   const overlay = !$("adhkarView").hidden || !$("sheet").hidden || !$("kahfView").hidden || !$("tasbihView").hidden || !$("qiblaView").hidden || !$("screenView").hidden;
   closeAdhkar(); closeSheet(); closeKahf(); closeTasbih(); closeQibla(); closeScreen();
   if (!overlay && tab !== "home") showTab("home", false);
@@ -3403,6 +3452,7 @@ let tab = "home";
 document.documentElement.classList.add("homeTab");
 function showTab(t, push = true) {
   tab = t;
+  if (t !== "settings" && openSubId) { $(openSubId).hidden = true; openSubId = null; $("setMain").hidden = false; }
   document.documentElement.classList.toggle("homeTab", t === "home");
   for (const [k, id] of [["home", "pgHome"], ["mosques", "pgMosques"], ["adhkar", "pgAdhkar"], ["settings", "pgSettings"]]) $(id).hidden = k !== t;
   if (t === "mosques") renderSheet();
@@ -3415,7 +3465,7 @@ function showTab(t, push = true) {
 $("bnav").addEventListener("click", e => {
   const b = e.target.closest("button");
   if (!b || b.dataset.tab === tab) return;
-  if (b.dataset.tab === "home") return history.back();               // يرجع من الصفحة المفتوحة إلى الرئيسية
+  if (b.dataset.tab === "home") { if (openSubId) subGoHome = true; return history.back(); }               // يرجع من الصفحة المفتوحة إلى الرئيسية
   if (tab !== "home") { showTab(b.dataset.tab, false); history.replaceState({ tab: b.dataset.tab }, ""); return; }
   showTab(b.dataset.tab);
 });
@@ -3771,6 +3821,30 @@ $("shareApp").onclick = () => {
 };
 $("checkUpdBtn").onclick = () => { otaStatus("جارٍ البحث عن تحديث…"); lastUpdateCheck = Date.now(); checkUpdate(); };
 
+// الإعدادات: صفحة رئيسية قصيرة، وكل سطر يفتح صفحته الفرعية؛ وتحت كل سطر خلاصة إعداده
+let openSubId = null, subGoHome = false;
+function openSub(id) { openSubId = id; $("setMain").hidden = true; $(id).hidden = false; syncStatusBar(); window.scrollTo(0, 0); history.pushState({ sub: id }, ""); }
+function closeSub() { if (!openSubId) return false; $(openSubId).hidden = true; openSubId = null; $("setMain").hidden = false; syncStatusBar(); return true; }
+$("settingsBox").addEventListener("click", e => {
+  if (e.target.closest(".subBack")) return history.back();
+  const r = e.target.closest(".navRow");
+  if (r && !e.target.closest("input")) openSub(r.dataset.sub);
+});
+const selText = id => { const o = $(id).selectedOptions[0]; return o ? o.textContent : ""; };
+function syncStatusBar() {
+  const st = $("notifyStatus").textContent, warn = /السفر|تعذّر|المكتوب|داخل تطبيق/.test(st);
+  $("sumNotify").textContent = !settings.on ? "متوقف" : warn ? st
+    : `${$("allMin").value ? selText("allMin").replace(/\s*لكل الصلوات/, "") + " قبل الإقامة" : "مخصّص لكل صلاة"}، ${selText("soundSel")}`;
+  $("notifyOffNote").hidden = !!settings.on;
+  $("sumSilent").textContent = settings.silentOn ? `يرجع الصوت بعد الإقامة بـ${selText("silentMin")}` : "متوقف";
+  const rem = [settings.adhkarRemind !== false && $("adhkarRemind").checked ? "أذكار الصباح والمساء" : "", $("fridayRemind").checked ? "يوم الجمعة" : ""].filter(Boolean);
+  $("sumRem").textContent = rem.length ? rem.join("، ") : "متوقفة";
+  $("sumView").textContent = `${selText("themeSel").split(" ")[0]}، خط ${selText("fontSel")}`;
+}
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest("#settingsBox")) setTimeout(syncStatusBar, 0); });
+try { new MutationObserver(() => syncStatusBar()).observe($("notifyStatus"), { childList: true, characterData: true, subtree: true }); } catch {}
+
+syncStatusBar();
 showUpdated();
 applyMosque(false);
 setInterval(render, 1000);
