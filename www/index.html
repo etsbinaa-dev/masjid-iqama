@@ -487,6 +487,19 @@
   .mtimes { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; text-align:center; }
   .mtimes span { background:var(--bg); border-radius:8px; padding:4px 0; font-size:1rem; font-variant-numeric:tabular-nums; }
   .mtimes small { display:block; color:var(--muted); font-size:.8rem; }
+  .mBar { display:flex; gap:8px; align-items:stretch; }
+  .mBar .mSearch { flex:1; min-width:0; }
+  .mapBtn.mapIc { flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:6px 12px; width:auto; }
+  .mapBtn.mapIc small { font-size:.7rem; }
+  .mrow.mini { padding:10px 12px; gap:0; }
+  .mrow.mini .nm { font-size:1rem; font-weight:500; }
+  .mrow.mini .nm small { display:block; color:var(--muted); font-size:.72rem; font-weight:400; }
+  .mrow .lnk, .mUpd .lnk { border:none; background:none; padding:2px 4px; color:var(--accent); font-size:.8rem; white-space:nowrap; }
+  .mUpd .lnk { font-size:.72rem; padding:0; }
+  .mtimes span.chg { outline:1px dashed var(--gold1, var(--accent)); }
+  .fChips { display:flex; gap:8px; }
+  .fChips button { flex:1; border:1px solid var(--hair); background:var(--card); color:var(--text); border-radius:999px; padding:8px; font-size:.85rem; }
+  .fChips button.on { border-color:var(--accent); color:var(--accent); }
   .mrow.auto { flex-direction:row; align-items:center; }
   .mrow.auto .info { flex:1; }
   .radio { width:22px; height:22px; border-radius:50%; border:2px solid var(--muted); flex:none; position:relative; }
@@ -1208,8 +1221,25 @@ function allMosques() {
   const list = rawMosques().map(sanitizeTimes);
   // للتقريب نبحث فقط بين المساجد التي فيها وقت معروف واحد على الأقل (قليلة)، فيبقى سريعاً مع مئات المساجد
   const known = list.filter(m => hasPos(m) && Array.isArray(m.prayers) && m.prayers.some(p => !p.approx));
-  return list.map(m => withMaghrib(withApprox(m, known)));
+  const std = commonTimes(known);
+  return list.map(m => markStale(withMaghrib(withApprox(m, known)), std));
 }
+// «ربما تغيّر»: وقت مسجّل منذ أكثر من أسبوع ويختلف عن الشائع الآن بربع ساعة أو أكثر
+// (مثل فجر 6:05 سُجّل قبل أن تتأخر المساجد إلى 6:20 و6:30). لا نغيّر الوقت، بل ننبّه للتأكد منه.
+const STALE_DAYS = 7, STALE_MIN = 15;
+function markStale(m, std) {
+  const t = m.updated_at && Date.parse(m.updated_at);
+  if (!t || Date.now() - t < STALE_DAYS * 864e5 || !Array.isArray(m.prayers)) return m;
+  const toMin = v => Number(v.split(":")[0]) * 60 + Number(v.split(":")[1]);
+  let any = false;
+  const prayers = m.prayers.map((p, i) => {
+    const c = std.prayers[i];
+    if (i === 3 || !p || p.approx || !validTime(p.iqama) || !c || Math.abs(toMin(p.iqama) - toMin(c)) < STALE_MIN) return p;
+    any = true; return { ...p, stale: c };
+  });
+  return any ? { ...m, prayers } : m;
+}
+const staleList = m => (m.prayers || []).map((p, i) => p && p.stale ? `${PRAYER_LABELS[i]}، الشائع الآن ${fmt12(p.stale)}` : "").filter(Boolean);
 // ---------- مسجد لصلاة معيّنة ----------
 // settings.pins = { dhuhr: "id", jumuah: "id", ... }: صلاة تُصلّى في مسجد معيّن (مثلاً الظهر قرب العمل).
 // يُستعمل إذا كان الموقع في حدود 3 كم من ذلك المسجد، وإلا فوقت المسجد المعتاد (الأقرب أو المختار).
@@ -1249,7 +1279,10 @@ let stdSrc = null, stdCache = null;
 function commonTimes(list) {
   if (stdSrc === list && stdCache) return stdCache;
   const mode = arr => { const c = new Map(); let best = null, n = 0; for (const v of arr) { const k = c.get(v) + 1 || 1; c.set(v, k); if (k > n) { n = k; best = v; } } return best; };
-  const prayers = [0, 1, 2, 3, 4].map(i => mode(list.map(m => m.prayers[i]).filter(p => p && !p.approx && validTime(p.iqama)).map(p => p.iqama)));
+  // الوقت الشائع من المساجد التي حُدّثت في الشهر الأخير (يتبع الموسم: الفجر يتأخر في الشتاء)، فإن قلّت فمن الكل
+  const recent = list.filter(m => m.updated_at && Date.now() - Date.parse(m.updated_at) < 30 * 864e5);
+  const known = (L, i) => L.map(m => m.prayers[i]).filter(p => p && !p.approx && validTime(p.iqama)).map(p => p.iqama);
+  const prayers = [0, 1, 2, 3, 4].map(i => { const r = known(recent, i); return mode(r.length >= 3 ? r : known(list, i)); });
   const afterSunset = mode(list.map(m => m.prayers[3]).filter(p => p && !p.approx && typeof p.after_sunset === "number").map(p => p.after_sunset));
   const jumuah = mode(list.filter(m => m.prayers[1] && !m.prayers[1].jumuah_approx && validTime(m.jumuah)).map(m => m.jumuah));
   stdSrc = list; stdCache = { prayers, afterSunset, jumuah };
@@ -1909,7 +1942,8 @@ function renderMosquePage(id) {
     }).join("")}</div>
     ${now.getDay() === 5 ? "" : `<div class="subline"><span>الجمعة ${m.jumApprox ? "~" : ""}${fmt12(m.jumuah)}</span></div>`}
     ${!hasApprox(m) && m.updated_at && Date.parse(m.updated_at) ? `<div class="subline" style="justify-content:center"><span>آخر تحديث لأوقاته: ${agoAr(Date.parse(m.updated_at))}</span></div>` : ""}
-    ${hasApprox(m) ? `<button class="approxHint" id="mpApprox">~ بعض الأوقات تقريبية — أضف الصحيحة ‹</button>` : ""}
+    ${hasApprox(m) ? `<button class="approxHint" id="mpApprox">~ بعض الأوقات تقريبية — أضف الصحيحة ‹</button>`
+      : staleList(m).length ? `<button class="approxHint" id="mpApprox">⚠ ربما تغيّر: ${staleList(m).join(" · ")} — تأكد وصحّحه ‹</button>` : ""}
     <div class="actRow">
       ${hasPos(m) ? `<button class="primary" id="mpGo"><svg class="si" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>الطريق</button>` : ""}
       <button id="mpShare"><svg class="si" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>مشاركة</button>
@@ -1954,12 +1988,11 @@ function renderSheet() {
   showAllMosques = false;
   body.innerHTML = `
     <div class="mrow auto ${choice.mode === "auto" ? "sel" : ""}" data-auto="1">
-      <div class="info"><div class="nm"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> تلقائي: الأقرب إليّ</div>
-      <div class="sub">${choice.mode === "auto" ? "مُفعّل · " : ""}يختار التطبيق أقرب مسجد كلما فتحته</div></div><span class="radio"></span></div>
+      <div class="info"><div class="nm"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> مسجدي: الأقرب إليّ تلقائياً</div></div><span class="radio"></span></div>
     <div class="pinList" id="pinList"></div>
-    <button class="moreBtn" id="pinAdd">+ مسجد لصلاة معيّنة (مثلاً الظهر قرب العمل) ‹</button>
-    <input class="mSearch" id="mSearch" type="search" placeholder="ابحث باسم المسجد أو المقاطعة" autocomplete="off">
-    <button class="mapBtn" id="mapOpen"><svg class="si" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg> عرض المساجد على الخريطة</button>
+    <button class="moreBtn" id="pinAdd">+ مسجد لصلاة معيّنة، مثل الظهر قرب العمل ‹</button>
+    <div class="mBar"><input class="mSearch" id="mSearch" type="search" placeholder="ابحث باسم المسجد أو المقاطعة" autocomplete="off">
+    <button class="mapBtn mapIc" id="mapOpen" aria-label="الخريطة"><svg class="si" viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg><small>الخريطة</small></button></div>
     <div id="mList" style="display:flex;flex-direction:column;gap:10px"></div>
     <button class="bigBtn soft" id="addHere">+ أضف مسجداً في موقعي الحالي</button>
     <div class="form"><div class="msg" id="sheetMsg"></div></div>`;
@@ -2158,11 +2191,15 @@ function unnamedNear() {
 // اسم مؤقت وضعناه لمساجد الخريطة التي بلا اسم
 const tempName = m => m.name === "مسجد بلا اسم" || /^مسجد قرب /.test(m.name || "");
 const mosqueLabel = m => m.name === "مسجد بلا اسم" || unnamedNear().has(m.id) ? `مسجد بلا اسم · ${districtOf(m)}` : m.name;
-let openGrps = new Set();
+let openGrps = new Set(), knownOnly = false;
 let contrib = store.get("contribMosques", []);
 function addContrib(id) { if (id && !contrib.includes(id)) { contrib = [...contrib, id]; store.set("contribMosques", contrib); } }
 // «حُدّثت أوقاته منذ ...»: يطمئن المصلّي أن الأوقات حديثة، وما مضى عليه أكثر من 3 أشهر يظهر بلون التنبيه
 function updLine(m) {
+  // بعض الأوقات تقريبية (الشائع في المدينة): لا نوهم بأنها حُدّثت كلها
+  if (hasApprox(m)) return `<div class="mUpd">~ بعض أوقاته تقريبية (الشائع في المدينة) · <button class="lnk" data-edit="${escapeHtml(m.id)}">صحّحها ‹</button></div>`;
+  const st = staleList(m);
+  if (st.length) return `<div class="mUpd old">⚠ ربما تغيّر: ${st.join(" · ")} · <button class="lnk" data-edit="${escapeHtml(m.id)}">صحّحه ‹</button></div>`;
   const t = m.updated_at && Date.parse(m.updated_at);
   if (!t) return "";
   const old = Date.now() - t > 90 * 864e5;
@@ -2181,7 +2218,11 @@ function renderMosqueList() {
   // الصلاة القادمة (حسب الساعة) تُلوَّن في كل بطاقة، فتظهر الفروق بين المساجد بنظرة
   const nowD = new Date();
   const nxOf = m => { const i = m.prayers.findIndex((p, k) => toDate(fri && k === 1 && m.jumuah ? m.jumuah : p.iqama, nowD) > nowD); return i === -1 ? 0 : i; };
-  const row = ({ m, d }) => `
+  const row = ({ m, d }) => allApprox(m) ? `
+      <div class="mrow mini ${isCur(m) ? "sel" : ""}" data-id="${escapeHtml(m.id)}">
+        <div class="mtop"><div class="nm">${escapeHtml(mosqueLabel(m))}${isCur(m) ? '<span class="tag on">✓ مسجدك</span>' : ""}<small>أوقاته غير معروفة</small></div>
+          ${d !== null ? `<span class="dist">${fmtDist(d)}</span>` : ""}<button class="lnk" data-edit="${escapeHtml(m.id)}">أضفها ‹</button></div>
+      </div>` : `
       <div class="mrow ${isCur(m) ? "sel" : ""}" data-id="${escapeHtml(m.id)}">
         <div class="mtop">
           <div class="nm">${escapeHtml(mosqueLabel(m))}${m.mine ? '<span class="tag">أضفته</span>' : ""}${m.edited ? '<span class="tag">معدّل</span>' : ""}${allApprox(m) ? '<span class="tag">تقريبي</span>' : ""}${isCur(m) ? '<span class="tag on">✓ مسجدك</span>' : ""}</div>
@@ -2189,7 +2230,7 @@ function renderMosqueList() {
         </div>
         ${allApprox(m) ? `<button class="mApprox" data-edit="${escapeHtml(m.id)}">أوقات غير معروفة · التوقيت الشائع تقريباً · أضِفها ‹</button>` : `
         <div class="mtimes">${(() => { const nxi = nxOf(m); return m.prayers.map((p, i) => { const fj = fri && i === 1 && m.jumuah, ap = fj ? m.jumApprox : p.approx;
-          return `<span class="${ap ? "apx" : ""}${i === nxi ? " nx" : ""}"><small>${PN[i]}</small>${ap ? "~" : ""}${t12(fj ? m.jumuah : p.iqama)}</span>`; }).join(""); })()}</div>
+          return `<span class="${ap ? "apx" : ""}${!fj && p.stale ? " chg" : ""}${i === nxi ? " nx" : ""}"><small>${PN[i]}</small>${ap ? "~" : ""}${t12(fj ? m.jumuah : p.iqama)}</span>`; }).join(""); })()}</div>
         ${updLine(m)}`}
       </div>`;
   let html = "";
@@ -2210,10 +2251,13 @@ function renderMosqueList() {
       const mine = here ? districtOf(here) : null;
       if (mine && groups.has(mine) && !openGrps.size) openGrps.add(mine);
       const order = [...groups.keys()].sort((a, b) => (b === mine) - (a === mine) || (groups.get(a)[0].d ?? 1e9) - (groups.get(b)[0].d ?? 1e9));
-      html += '<div class="mSection">كل المساجد حسب المقاطعة</div>' + order.map(k => {
-        const open = openGrps.has(k);
-        return `<div class="dGrp"><button class="dHead ${open ? "open" : ""}" data-grp="${escapeHtml(k)}"><span>${escapeHtml(k)}${k === mine ? ' <small>· أنت هنا</small>' : ""}</span><span class="cnt">${groups.get(k).length} ${open ? "⌄" : "‹"}</span></button>
-          ${open ? `<div class="dBody">${groups.get(k).map(row).join("")}</div>` : ""}</div>`;
+      const nKnown = rest.filter(x => !allApprox(x.m)).length;
+      html += `<div class="mSection">كل المساجد حسب المقاطعة</div><div class="fChips"><button data-known="0" class="${knownOnly ? "" : "on"}">الكل (${rest.length})</button><button data-known="1" class="${knownOnly ? "on" : ""}">المعروفة أوقاتها (${nKnown})</button></div>` + order.map(k => {
+        const items = groups.get(k).filter(x => !knownOnly || !allApprox(x.m));
+        if (!items.length) return "";
+        const open = openGrps.has(k) || (knownOnly && items.length);
+        return `<div class="dGrp"><button class="dHead ${open ? "open" : ""}" data-grp="${escapeHtml(k)}"><span>${escapeHtml(k)}${k === mine ? ' <small>· أنت هنا</small>' : ""}</span><span class="cnt">${items.length} ${open ? "⌄" : "‹"}</span></button>
+          ${open ? `<div class="dBody">${items.map(row).join("")}</div>` : ""}</div>`;
       }).join("");
     } else if (shown.length) html += '<div class="mSection">الأقرب إليك</div>' + shown.map(row).join("");
     const hidden = rest.length - shown.length;
@@ -2237,6 +2281,7 @@ async function sheetClick(e) {
   }
   if (t.dataset && t.dataset.pick !== undefined && sheetView === "pin") { pinSel = t.dataset.pick || null; pinQuery = ""; return renderPinForm(); }
   if (t.id === "showAllM") { showAllMosques = true; return renderMosqueList(); }
+  if (t.dataset && t.dataset.known !== undefined) { knownOnly = t.dataset.known === "1"; return renderMosqueList(); }
   if (t.closest && t.closest("#mapOpen")) return openMapView();
   if (t.dataset && t.dataset.grp) { const k = t.dataset.grp; openGrps.has(k) ? openGrps.delete(k) : openGrps.add(k); return renderMosqueList(); }
   if (t.id === "mSearch") return;
@@ -2544,13 +2589,14 @@ function buildAlarms(c = cfg) {
       sound: id === 1 && fajrAdhanReady ? "file:" + FAJR_ADHAN : settings.sound,
       snooze: settings.snoozeMin,   // زر «ذكّرني بعد N د» في الإشعار (0 = بلا زر)
       title: `إقامة ${name} بعد ${minsWord(n)}`,
-      body: `${from ? from.name : c.mosqueName} — الإقامة ${approx ? "~" : ""}${fmt12(iqama)}${approx ? " (تقريبية)" : ""}`
+      body: `${from ? from.name : c.mosqueName} — الإقامة ${approx === true ? "~" : ""}${fmt12(iqama)}${approx === true ? " (تقريبية)" : approx === "chg" ? " (ربما تغيّر)" : ""}`
     });
   };
   const [fajr, dhuhr, asr, maghrib, isha] = c.prayers;
+  const apxOf = p => p.approx ? true : p.stale ? "chg" : false;
   const on = settings.prayers;
-  if (on.fajr) add(1, "الفجر", fajr.iqama, 0, fajr.approx, fajr.from);
-  if (on.asr) add(3, "العصر", asr.iqama, 0, asr.approx, asr.from);
+  if (on.fajr) add(1, "الفجر", fajr.iqama, 0, apxOf(fajr), fajr.from);
+  if (on.asr) add(3, "العصر", asr.iqama, 0, apxOf(asr), asr.from);
   // المغرب: تنبيه لكل يوم من أيام الأسبوع بوقته (41=الأحد ... 47=السبت)، لأن الغروب يتغيّر يومياً
   if (on.maghrib) {
     const now = new Date(), n = settings.perMin.maghrib || 10;
@@ -2561,9 +2607,9 @@ function buildAlarms(c = cfg) {
       add(41 + day.getDay(), "المغرب", iq, day.getDay() + 1, maghrib.approx, maghrib.from);
     }
   }
-  if (on.isha) add(5, "العشاء", isha.iqama, 0, isha.approx, isha.from);
+  if (on.isha) add(5, "العشاء", isha.iqama, 0, apxOf(isha), isha.from);
   // الظهر كل الأيام عدا الجمعة (1=الأحد ... 6=الجمعة، 7=السبت)
-  if (on.dhuhr) [1, 2, 3, 4, 5, 7].forEach(d => add(20 + d, "الظهر", dhuhr.iqama, d, dhuhr.approx, dhuhr.from));
+  if (on.dhuhr) [1, 2, 3, 4, 5, 7].forEach(d => add(20 + d, "الظهر", dhuhr.iqama, d, apxOf(dhuhr), dhuhr.from));
   if (on.jumuah) add(26, "الجمعة", c.jumuah, 6, c.jumApprox, c.jumFrom);
   return items;
 }
