@@ -497,6 +497,12 @@
   .mrow .lnk, .mUpd .lnk { border:none; background:none; padding:2px 4px; color:var(--accent); font-size:.8rem; white-space:nowrap; }
   .mUpd .lnk { font-size:.72rem; padding:0; }
   .mtimes span.chg { outline:1px dashed var(--gold1, var(--accent)); }
+  .form label[hidden] { display:none; }
+  .mpMore summary { color:var(--accent); text-align:center; padding:8px; cursor:pointer; list-style:none; font-size:.95rem; }
+  .mpMore summary::-webkit-details-marker { display:none; }
+  .mpMore summary::after { content:" ‹"; }
+  .mpMore[open] summary::after { content:" ⌄"; }
+  .mpMore[open] { display:grid; gap:8px; }
   .fChips { display:flex; gap:8px; }
   .fChips button { flex:1; border:1px solid var(--hair); background:var(--card); color:var(--text); border-radius:999px; padding:8px; font-size:.85rem; }
   .fChips button.on { border-color:var(--accent); color:var(--accent); }
@@ -1950,8 +1956,13 @@ function renderMosquePage(id) {
       ${isMine ? "" : `<button id="mpChoose"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>اجعله مسجدي</button>`}
     </div>
     ${isMine ? '<div class="form"><div class="msg">هذا مسجدك الحالي، وتنبيهاتك منه.</div></div>' : ""}
-    ${hasApprox(m) ? "" : '<button class="bigBtn soft" id="mpEdit">✏️ تصحيح الأوقات أو الاسم ‹</button>'}
-    <button class="bigBtn soft" id="mpPin">${(() => { const ks = PIN_KEYS.filter(k => pins()[k] === m.id); return ks.length ? "تصلّي فيه: " + ks.map(k => PRAYER_NAMES[k]).join("، ") + " · تعديل ‹" : "أصلّي فيه صلاة معيّنة… ‹"; })()}</button>`;
+    ${(() => {
+      // التصحيح والصلاة المعيّنة تحت «المزيد» حتى تبقى الصفحة بسيطة؛ وإن كان المسجد معيّناً لصلاة يظهر ذلك دائماً
+      const ks = PIN_KEYS.filter(k => pins()[k] === m.id);
+      const pinBtn = `<button class="bigBtn soft" id="mpPin">${ks.length ? "تصلّي فيه: " + ks.map(k => PRAYER_NAMES[k]).join("، ") + " · تعديل ‹" : "أصلّي فيه صلاة معيّنة، مثل الظهر قرب العمل ‹"}</button>`;
+      const editBtn = hasApprox(m) ? "" : '<button class="bigBtn soft" id="mpEdit">✏️ تصحيح الأوقات أو الاسم ‹</button>';
+      return (ks.length ? pinBtn : "") + `<details class="mpMore"><summary>المزيد</summary>${editBtn}${ks.length ? "" : pinBtn}</details>`;
+    })()}`;
   if ($("mpGo")) $("mpGo").onclick = () => openDirections(m);
   $("mpPin").onclick = () => openPinForm(m.id);
   if ($("mpApprox")) $("mpApprox").onclick = () => { history.back(); setTimeout(() => openEdit(m.id), 50); };
@@ -2318,9 +2329,6 @@ function renderEdit(id, newPos) {
   const canUnk = i => isMine || (i === "J" ? jumUnk : !!(m.prayers[i] && m.prayers[i].approx));
   const unkBox = (i, on) => `<span class="unk" data-u="${i}"><input type="checkbox" id="fU${i}" ${on ? "checked" : ""}>لا أعرف</span>`;
   $("sheetTitle").textContent = isNew ? "مسجد جديد" : "تعديل الأوقات";
-  const std = commonTimes(allMosques().filter(x => hasPos(x) && x.prayers.some(p => !p.approx)));
-  const stdText = [0, 1, 2, 4].map(i => std.prayers[i] ? `${PRAYER_LABELS[i]} ${fmt12(std.prayers[i])}` : "").filter(Boolean)
-    .concat(std.afterSunset !== null ? [`المغرب بعد الغروب بـ${std.afterSunset} د`] : []).join(" · ");
   // أزرار سريعة: أكثر 3 أوقات شيوعاً لكل صلاة في المساجد القريبة (5 كم)، مع −5 و+5 لتعديل الخانة
   const refPos = newPos || (m && hasPos(m) ? m : here);
   const known = allMosques().filter(x => hasPos(x) && (!m || x.id !== m.id));
@@ -2357,11 +2365,12 @@ function renderEdit(id, newPos) {
   $("sheetBody").innerHTML = `<div class="form" style="display:flex;flex-direction:column;gap:8px">
     ${posBlock}
     <label>اسم المسجد <input type="text" id="fName" value="${m && !tempName(m) ? escapeHtml(m.name) : ""}" placeholder="${m && tempName(m) ? "اكتب اسمه إن كنت تعرفه" : "مثلاً: مسجد النور"}"></label>
-    <div class="hint2">اكتب الأوقات التي تعرفها فقط، واترك الباقي فارغاً: يملؤه التطبيق بالتوقيت الشائع في أكثر المساجد${stdText ? ` (${stdText})` : ""}.</div>
-    ${prayers.map((p, i) => `<label for="fT${i}">${PRAYER_LABELS[i]}<span class="tRow">${canUnk(i) ? unkBox(i, p.approx) : ""}<input type="time" id="fT${i}" value="${p.approx ? "" : p.iqama}"></span></label>` + (i === 3 ? `
-      <label>المغرب بعد الغروب بـ<span><input type="number" id="fOff" min="0" max="60" inputmode="numeric" style="width:4.5em"
-        value="${typeof p.after_sunset === "number" && !p.approx ? p.after_sunset : ""}" placeholder="—"> دقيقة</span></label>
-      ${qkOff()}
+    <div class="hint2">اكتب ما تعرفه فقط، والباقي يُملأ بالوقت الشائع.</div>
+    ${prayers.map((p, i) => (i === 3 ? `
+      <label for="fOff">المغرب<span class="tRow">${canUnk(i) ? unkBox(i, p.approx) : ""}<span>بعد الغروب بـ <input type="number" id="fOff" min="0" max="60" inputmode="numeric" style="width:3.5em"
+        value="${typeof p.after_sunset === "number" && !p.approx ? p.after_sunset : ""}" placeholder="—"> د</span></span></label>
+      <label for="fT3" id="fT3Row">المغرب بوقت ثابت<span class="tRow"><input type="time" id="fT3" value="${p.approx ? "" : p.iqama}"></span></label>
+      ${qkOff()}` : `<label for="fT${i}">${PRAYER_LABELS[i]}<span class="tRow">${canUnk(i) ? unkBox(i, p.approx) : ""}<input type="time" id="fT${i}" value="${p.approx ? "" : p.iqama}"></span></label>`) + (i === 3 ? `
       <div class="hint2" id="fSunHint"></div>` : qk("fT" + i, i))).join("")}
     <label for="fJ">الجمعة<span class="tRow">${canUnk("J") ? unkBox("J", jumUnk) : ""}<input type="time" id="fJ" value="${jumUnk ? "" : jum}"></span></label>
     ${qk("fJ", "J")}
@@ -2370,7 +2379,7 @@ function renderEdit(id, newPos) {
     ${!isNew && m.edited ? '<button class="bigBtn" id="fReset">الرجوع للأوقات الأصلية</button>' : ""}
     ${!isNew && m.mine ? '<button class="bigBtn danger" id="fDelete">حذف هذا المسجد</button>' : ""}
     ${!isNew && !m.mine && admin ? '<button class="bigBtn danger" id="fAdminDelete">🗑 حذف المسجد عند الجميع (مشرف)</button>' : ""}
-    <div class="msg" id="fMsg">يُحفظ على جوالك مباشرة. وإن اخترت المشاركة، يُرسل اسم المسجد وموقعه وأوقاته فقط (دون أي معلومات عنك) ليُراجَع ثم يظهر للجميع.</div>
+    <div class="msg" id="fMsg">يُحفظ على جوالك، وإن شاركته يُراجَع ثم يظهر للجميع (اسم المسجد وموقعه وأوقاته فقط).</div>
   </div>`;
   const pad = v => v.length === 4 ? "0" + v : v;
   // المغرب حسب الغروب: إن كُتبت الدقائق يُحسب الوقت كل يوم ويُعطَّل الوقت الثابت
@@ -2381,6 +2390,7 @@ function renderEdit(id, newPos) {
     const ss = sunToday();
     if ($("fU3") && $("fU3").checked) { $("fSunHint").textContent = "المغرب غير معروف: يقرّبه التطبيق."; return; }
     $("fT3").disabled = off !== null;
+    $("fT3Row").hidden = off !== null;
     if (off !== null && ss !== null) $("fT3").value = hhmm(ss + off);
     $("fSunHint").textContent = ss === null ? "يحتاج موقع المسجد لحساب الغروب." :
       off === null ? `اتركه فارغاً لوقت ثابت. الغروب اليوم ${fmt12(hhmm(ss))}.` :
