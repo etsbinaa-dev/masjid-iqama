@@ -3410,8 +3410,18 @@ $("dhikrCard").addEventListener("click", () => {
     clearTimeout(advanceTimer);
     const from = page;
     advanceTimer = setTimeout(() => { if (page === from) goTo(page + 1); }, 700);
+  } else if (finishedNow) {
+    // آخر ذكر اكتمل: نرجع وحدنا إلى الرئيسية
+    clearTimeout(advanceTimer);
+    const from = page;
+    advanceTimer = setTimeout(() => {
+      if (page !== from || $("adhkarView").hidden) return;
+      adhkarGoHome = true;
+      if (tab === "home") history.back(); else history.go(-2);
+    }, 900);
   }
 });
+let adhkarGoHome = false;
 $("dhikrPrev").onclick = () => goTo(page - 1);
 $("dhikrNext").onclick = () => goTo(page + 1);
 // السحب بالإصبع: نحو اليمين للتالي، ونحو اليسار للسابق (اتجاه الصفحات العربية)
@@ -3444,6 +3454,7 @@ document.querySelectorAll(".adhkarBtn[data-sec]").forEach(b => { b.onclick = () 
 $("adhkarBack").onclick = () => history.back();
 // زر الرجوع في الجوال يغلق صفحة الأذكار بدل إغلاق التطبيق
 window.addEventListener("popstate", () => {
+  if (adhkarGoHome) { adhkarGoHome = false; closeAdhkar(); showTab("home", false); return; }
   if (closeSub()) { if (subGoHome) { subGoHome = false; history.back(); } return; }
   const overlay = !$("adhkarView").hidden || !$("sheet").hidden || !$("kahfView").hidden || !$("tasbihView").hidden || !$("qiblaView").hidden || !$("screenView").hidden;
   closeAdhkar(); closeSheet(); closeKahf(); closeTasbih(); closeQibla(); closeScreen();
