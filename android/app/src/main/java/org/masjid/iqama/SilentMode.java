@@ -471,7 +471,7 @@ final class SilentMode {
         return mode;
     }
 
-    /** موعد الإرجاع، وإرجاع احتياطي بعده بـ3 دقائق، وإشعار «الجوال صامت» فيه زر «أرجع الصوت الآن». */
+    /** موعد الإرجاع، وإرجاع احتياطي بعده بدقيقة، وإشعار «الجوال صامت» فيه زر «أرجع الصوت الآن». */
     private static void scheduleRestore(Context c, long until) {
         try {
             JSONObject r = new JSONObject();
@@ -483,7 +483,7 @@ final class SilentMode {
             b.put("id", BACKUP_ID);
             b.put("silentBackup", true);
             b.put("repeat", false);
-            IqamaAlarms.setAlarm(c, b, until + 3 * 60_000L);
+            IqamaAlarms.setAlarm(c, b, until + BACKUP_MIN[0] * 60_000L);
         } catch (Exception ignored) {
         }
         showOn(c, until);
@@ -545,19 +545,48 @@ final class SilentMode {
         SilentEngine.armAt(c, System.currentTimeMillis() + 60_000L);
         sp.edit().remove("before").remove("set").remove("filter").remove("until").remove("ringVol").remove("how")
             .putInt("tgtRinger", before).putInt("tgtFilter", filter).putInt("tgtVol", ringVol).putString("tgtHow", how)
-            .putLong("tgtAt", System.currentTimeMillis()).apply();
+            .putLong("tgtAt", System.currentTimeMillis()).putInt("tgtTry", 0).remove("tgtOk").apply();
         enforce(c, 0, new StringBuilder(how), done);
     }
 
-    /** موعد الإرجاع الاحتياطي (بعد 3 دقائق): إن لم يرجع الصوت بعد، نحاول من جديد. */
+    /** مواعيد الإرجاع الاحتياطي بالدقائق بعد موعد الإرجاع: يعيد المحاولة ما دام الصوت لم يرجع. */
+    static final int[] BACKUP_MIN = {1, 3, 6, 10};
+
+    /**
+     * الإرجاع الاحتياطي: لا يعمل إلا إذا فشلت آخر محاولة، فلا يلغي صامتاً وضعته بيدك بعد رجوع الصوت.
+     * إن لم يرجع الصوت، يحاول من جديد ويجدول المحاولة التالية (بعد 1 ثم 3 ثم 6 ثم 10 دقائق).
+     */
     static void verifyRestored(Context c, Runnable done) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        // لم يصل تنبيه الإرجاع أصلاً: نرجع الصوت الآن
+        long until = sp.getLong("until", 0);
+        if (sp.contains("before") && until > 0 && System.currentTimeMillis() >= until) {
+            restore(c, done);
+            return;
+        }
         long at = sp.getLong("tgtAt", 0);
-        if (at <= 0 || System.currentTimeMillis() - at > 40 * 60_000L || restoredOk(c)) {
+        if (at <= 0 || System.currentTimeMillis() - at > 40 * 60_000L || sp.getBoolean("tgtOk", true)) {
             if (done != null) done.run();
             return;
         }
-        enforce(c, 0, new StringBuilder(sp.getString("tgtHow", "?")).append(" ⟲"), done);
+        int k = sp.getInt("tgtTry", 0) + 1;
+        sp.edit().putInt("tgtTry", k).apply();
+        if (restoredOk(c)) {
+            // رجع الصوت متأخراً (من النظام أو بيدك): نسجّله ونتوقف
+            record(c, true, new StringBuilder("⟲").append(k).append(" رجع"), done);
+            return;
+        }
+        if (k < BACKUP_MIN.length) {
+            try {
+                JSONObject b = new JSONObject();
+                b.put("id", BACKUP_ID);
+                b.put("silentBackup", true);
+                b.put("repeat", false);
+                IqamaAlarms.setAlarm(c, b, at + BACKUP_MIN[k] * 60_000L);
+            } catch (Exception ignored) {
+            }
+        }
+        enforce(c, 0, new StringBuilder(sp.getString("tgtHow", "?")).append(" ⟲").append(k), done);
     }
 
     private static boolean restoredOk(Context c) {
@@ -629,6 +658,7 @@ final class SilentMode {
     /** نتيجة الإرجاع وتفاصيلها تُحفظ مع آخر فحص لتظهر في «تشخيص». */
     private static void record(Context c, boolean ok, StringBuilder dbg, Runnable done) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        sp.edit().putBoolean("tgtOk", ok).apply();   // فشل = يعيد الإرجاع الاحتياطي المحاولة
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
@@ -638,8 +668,9 @@ final class SilentMode {
             JSONObject l = lastLog(c);
             l.put("restoredAt", System.currentTimeMillis());
             l.put("restoreOk", ok);
-            hist(c, new JSONObject().put("k", "r").put("ok", ok));
-            l.put("dbg", dbg + " · r" + sp.getInt("tgtRinger", -1) + "→" + ringerNow + " f" + sp.getInt("tgtFilter", -1) + "→" + filterNow);
+            String d = dbg + " · r" + sp.getInt("tgtRinger", -1) + "→" + ringerNow + " f" + sp.getInt("tgtFilter", -1) + "→" + filterNow;
+            hist(c, new JSONObject().put("k", "r").put("ok", ok).put("d", d));
+            l.put("dbg", d);
             sp.edit().putString("lastLog", l.toString()).apply();
         } catch (Exception ignored) {
         }

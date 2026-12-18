@@ -155,6 +155,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("silentV5", true);
         r.put("silentFixed", true);
         r.put("bgAll", true);
+        r.put("restoreRetry", true);
         call.resolve(r);
     }
 
