@@ -498,6 +498,12 @@
   .mUpd .lnk { font-size:.72rem; padding:0; }
   .mtimes span.chg { outline:1px dashed var(--gold1, var(--accent)); }
   .form label[hidden] { display:none; }
+  /* مسجد مكيف: صفحته بلون بارد خفيف وشارة ❄ */
+  #sheetBody:has(.acMark) { background:linear-gradient(180deg, rgba(110,185,255,.20), rgba(110,185,255,.06) 360px, transparent 600px); }
+  .acBadge { align-self:center; display:inline-flex; align-items:center; gap:6px; padding:4px 14px; border-radius:999px;
+    background:rgba(110,185,255,.18); color:#5fb4ff; border:1px solid rgba(110,185,255,.45); font-size:.9rem; }
+  :root[data-theme="light"] .acBadge { color:#1f6fb5; }
+  .mpNote { justify-content:center; text-align:center; white-space:pre-line; }
   .mpMore summary { color:var(--accent); text-align:center; padding:8px; cursor:pointer; list-style:none; font-size:.95rem; }
   .mpMore summary::-webkit-details-marker { display:none; }
   .mpMore summary::after { content:" ‹"; }
@@ -1245,6 +1251,11 @@ function markStale(m, std) {
   });
   return any ? { ...m, prayers } : m;
 }
+// المكيف والملاحظة: يُحفظان في خانة الملاحظة الموجودة (بلا تغيير في القاعدة)، والمكيف سطر أول «❄ مكيف»
+const AC_TAG = "❄ مكيف";
+const isAC = m => !!(m && typeof m.note === "string" && m.note.startsWith(AC_TAG));
+const noteRest = m => !m || typeof m.note !== "string" ? "" : (isAC(m) ? m.note.slice(AC_TAG.length) : m.note).replace(/^[\s·]+/, "").trim();
+const makeNote = (ac, rest) => { rest = (rest || "").trim(); return ac ? AC_TAG + (rest ? "\n" + rest : "") : rest; };
 const staleList = m => (m.prayers || []).map((p, i) => p && p.stale ? `${PRAYER_LABELS[i]}، الشائع الآن ${fmt12(p.stale)}` : "").filter(Boolean);
 // ---------- مسجد لصلاة معيّنة ----------
 // settings.pins = { dhuhr: "id", jumuah: "id", ... }: صلاة تُصلّى في مسجد معيّن (مثلاً الظهر قرب العمل).
@@ -1934,6 +1945,7 @@ function renderMosquePage(id) {
   const isMine = current && current.id === m.id;
   $("sheetTitle").textContent = m.name;
   $("sheetBody").innerHTML = `
+    ${isAC(m) ? `<i class="acMark" hidden></i><div class="acBadge">${AC_TAG}</div>` : ""}
     ${d !== null ? `<div class="subline"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> على بعد ${fmtDist(d)} منك · ${escapeHtml(districtOf(m))}</div>` : (hasPos(m) ? `<div class="subline">${escapeHtml(districtOf(m))}</div>` : "")}
     <div class="plist">${list.map((p, i) => {
       const pic = `<i class="pic">${PRAYER_ICON[p.name] || ""}</i>`;
@@ -1946,6 +1958,7 @@ function renderMosquePage(id) {
         <span class="dur">${arDuration(Math.max(0, Math.ceil((nextT - now) / 60000)))}</span></div>
         <div class="ring" style="--p:${pct}"><b>${ap(p)}${hm}</b><small>${ampm === "ص" ? "صباحاً" : "مساءً"}</small></div></div>`;
     }).join("")}</div>
+    ${noteRest(m) ? `<div class="subline mpNote">${escapeHtml(noteRest(m))}</div>` : ""}
     ${now.getDay() === 5 ? "" : `<div class="subline"><span>الجمعة ${m.jumApprox ? "~" : ""}${fmt12(m.jumuah)}</span></div>`}
     ${!hasApprox(m) && m.updated_at && Date.parse(m.updated_at) ? `<div class="subline" style="justify-content:center"><span>آخر تحديث لأوقاته: ${agoAr(Date.parse(m.updated_at))}</span></div>` : ""}
     ${hasApprox(m) ? `<button class="approxHint" id="mpApprox">~ بعض الأوقات تقريبية — أضف الصحيحة ‹</button>`
@@ -2374,6 +2387,8 @@ function renderEdit(id, newPos) {
       <div class="hint2" id="fSunHint"></div>` : qk("fT" + i, i))).join("")}
     <label for="fJ">الجمعة<span class="tRow">${canUnk("J") ? unkBox("J", jumUnk) : ""}<input type="time" id="fJ" value="${jumUnk ? "" : jum}"></span></label>
     ${qk("fJ", "J")}
+    <label>المسجد مكيف ❄<input type="checkbox" id="fAC" ${isAC(m) ? "checked" : ""}></label>
+    <label>ملاحظة <input type="text" id="fNote" maxlength="120" value="${escapeHtml(noteRest(m))}" placeholder="مثلاً: فيه مصلى للنساء"></label>
     <label>${admin ? "انشر للجميع مباشرة (مشرف)" : "شارك مع الجميع (بعد المراجعة)"}<input type="checkbox" id="fShare" checked></label>
     <button class="bigBtn primary" id="fSave">حفظ</button>
     ${!isNew && m.edited ? '<button class="bigBtn" id="fReset">الرجوع للأوقات الأصلية</button>' : ""}
@@ -2466,6 +2481,7 @@ function renderEdit(id, newPos) {
     const j = $("fJ").value;
     // الاسم قابل للتصحيح في كل المساجد؛ إن تُرك فارغاً يبقى الاسم الحالي
     const name = $("fName").value.trim() || (m ? m.name : "");
+    const note = makeNote($("fAC").checked, $("fNote").value);
     if (!name) { $("fMsg").textContent = "اكتب اسم المسجد."; return; }
     // خانة فارغة = وقت غير معروف (يُملأ بالتوقيت الشائع)، مثل «لا أعرف»
     const unk = PRAYER_LABELS.map((_, i) => isUnk(i) || !vals[i]), unkJ = isUnk("J") || !j;
@@ -2510,12 +2526,12 @@ function renderEdit(id, newPos) {
     }
     if (isMine && !pos) { $("fMsg").textContent = "لم أفهم الموقع. اضغط على مكان المسجد في الخريطة أعلاه، أو «استعمل موقعي الحالي»، أو الصق من خرائط Google الرقمين (مثل 18.0864, -15.9784) أو رمز المكان (مثل 42HX+M4X)."; return; }
     if (isNew) {
-      const nm = { id: "u" + Date.now(), name, lat: pos.lat, lng: pos.lng, note: "", prayers: ps, jumuah: jv };
+      const nm = { id: "u" + Date.now(), name, lat: pos.lat, lng: pos.lng, note, prayers: ps, jumuah: jv };
       myMosques.push(nm);
     } else if (m.mine) {
-      myMosques = myMosques.map(x => x.id === m.id ? { ...x, name, lat: pos.lat, lng: pos.lng, prayers: ps, jumuah: jv } : x);
+      myMosques = myMosques.map(x => x.id === m.id ? { ...x, name, lat: pos.lat, lng: pos.lng, note, prayers: ps, jumuah: jv } : x);
     } else {
-      overrides[m.id] = { prayers: ps, jumuah: jv, ...(name !== m.name ? { name } : {}) };
+      overrides[m.id] = { prayers: ps, jumuah: jv, ...(name !== m.name ? { name } : {}), ...(note !== (m.note || "") ? { note } : {}) };
       store.set("overrides", overrides);
     }
     store.set("myMosques", myMosques);
@@ -2528,7 +2544,7 @@ function renderEdit(id, newPos) {
       if (admin) {
         // المشرف: ينشر مباشرة بنفس رقم المسجد، ثم يُزال من "مساجدي" لأنه صار عاماً
         try {
-          const pub = target ? { ...target } : { ...baseMosques.find(x => x.id === m.id), prayers: ps, jumuah: jv, name };
+          const pub = target ? { ...target } : { ...baseMosques.find(x => x.id === m.id), prayers: ps, jumuah: jv, name, note };
           await publishMosque(pub);
           if (target) { myMosques = myMosques.filter(x => x.id !== target.id); store.set("myMosques", myMosques); }
           else { delete overrides[m.id]; store.set("overrides", overrides); }
