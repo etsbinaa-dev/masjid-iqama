@@ -1973,7 +1973,7 @@ function renderMosquePage(id) {
       // التصحيح والصلاة المعيّنة تحت «المزيد» حتى تبقى الصفحة بسيطة؛ وإن كان المسجد معيّناً لصلاة يظهر ذلك دائماً
       const ks = PIN_KEYS.filter(k => pins()[k] === m.id);
       const pinBtn = `<button class="bigBtn soft" id="mpPin">${ks.length ? "تصلّي فيه: " + ks.map(k => PRAYER_NAMES[k]).join("، ") + " · تعديل ‹" : "أصلّي فيه صلاة معيّنة، مثل الظهر قرب العمل ‹"}</button>`;
-      const editBtn = hasApprox(m) ? "" : '<button class="bigBtn soft" id="mpEdit">✏️ تصحيح الأوقات أو الاسم ‹</button>';
+      const editBtn = '<button class="bigBtn soft" id="mpEdit">✏️ تصحيح الأوقات أو الاسم ‹</button>';
       return (ks.length ? pinBtn : "") + `<details class="mpMore"><summary>المزيد</summary>${editBtn}${ks.length ? "" : pinBtn}</details>`;
     })()}`;
   if ($("mpGo")) $("mpGo").onclick = () => openDirections(m);
