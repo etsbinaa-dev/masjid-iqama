@@ -504,6 +504,7 @@
     background:rgba(110,185,255,.18); color:#5fb4ff; border:1px solid rgba(110,185,255,.45); font-size:.9rem; }
   :root[data-theme="light"] .acBadge { color:#1f6fb5; }
   .mpNote { justify-content:center; text-align:center; white-space:pre-line; }
+  .foldBtn { width:100%; background:none; border:1px dashed var(--hair); color:var(--muted); border-radius:12px; padding:10px; font-size:.9rem; cursor:pointer; }
   .mpMore summary { color:var(--accent); text-align:center; padding:8px; cursor:pointer; list-style:none; font-size:.95rem; }
   .mpMore summary::-webkit-details-marker { display:none; }
   .mpMore summary::after { content:" ‹"; }
@@ -2222,7 +2223,7 @@ function unnamedNear() {
 // اسم مؤقت وضعناه لمساجد الخريطة التي بلا اسم
 const tempName = m => m.name === "مسجد بلا اسم" || /^مسجد قرب /.test(m.name || "");
 const mosqueLabel = m => m.name === "مسجد بلا اسم" || unnamedNear().has(m.id) ? `مسجد بلا اسم · ${districtOf(m)}` : m.name;
-let openGrps = new Set(), knownOnly = false;
+let openGrps = new Set(), openFolds = new Set();
 let contrib = store.get("contribMosques", []);
 function addContrib(id) { if (id && !contrib.includes(id)) { contrib = [...contrib, id]; store.set("contribMosques", contrib); } }
 // «حُدّثت أوقاته منذ ...»: يطمئن المصلّي أن الأوقات حديثة، وما مضى عليه أكثر من 3 أشهر يظهر بلون التنبيه
@@ -2264,6 +2265,14 @@ function renderMosqueList() {
           return `<span class="${ap ? "apx" : ""}${!fj && p.stale ? " chg" : ""}${i === nxi ? " nx" : ""}"><small>${PN[i]}</small>${ap ? "~" : ""}${t12(fj ? m.jumuah : p.iqama)}</span>`; }).join(""); })()}</div>
         ${updLine(m)}`}
       </div>`;
+  // المعروفة أوقاتها أولاً، والمجهولة تُجمع تحتها في سطر واحد يُفتح بالضغط (مسجدك يبقى ظاهراً دائماً)
+  const folded = (items, key) => {
+    const top = items.filter(x => !allApprox(x.m) || isCur(x.m)), unk = items.filter(x => allApprox(x.m) && !isCur(x.m));
+    if (!unk.length) return top.map(row).join("");
+    const open = openFolds.has(key);
+    return top.map(row).join("") + `<button class="foldBtn" data-fold="${escapeHtml(key)}">${open ? "إخفاء" : "ومساجد أخرى"} أوقاتها غير معروفة (${unk.length}) ${open ? "⌄" : "‹"}</button>`
+      + (open ? unk.map(row).join("") : "");
+  };
   let html = "";
   if (q) {
     const found = all.filter(x => normAr(mosqueLabel(x.m)).includes(q));
@@ -2282,15 +2291,13 @@ function renderMosqueList() {
       const mine = here ? districtOf(here) : null;
       if (mine && groups.has(mine) && !openGrps.size) openGrps.add(mine);
       const order = [...groups.keys()].sort((a, b) => (b === mine) - (a === mine) || (groups.get(a)[0].d ?? 1e9) - (groups.get(b)[0].d ?? 1e9));
-      const nKnown = rest.filter(x => !allApprox(x.m)).length;
-      html += `<div class="mSection">كل المساجد حسب المقاطعة</div><div class="fChips"><button data-known="0" class="${knownOnly ? "" : "on"}">الكل (${rest.length})</button><button data-known="1" class="${knownOnly ? "on" : ""}">المعروفة أوقاتها (${nKnown})</button></div>` + order.map(k => {
-        const items = groups.get(k).filter(x => !knownOnly || !allApprox(x.m));
-        if (!items.length) return "";
-        const open = openGrps.has(k) || (knownOnly && items.length);
-        return `<div class="dGrp"><button class="dHead ${open ? "open" : ""}" data-grp="${escapeHtml(k)}"><span>${escapeHtml(k)}${k === mine ? ' <small>· أنت هنا</small>' : ""}</span><span class="cnt">${items.length} ${open ? "⌄" : "‹"}</span></button>
-          ${open ? `<div class="dBody">${items.map(row).join("")}</div>` : ""}</div>`;
+      html += `<div class="mSection">كل المساجد حسب المقاطعة</div>` + order.map(k => {
+        const items = groups.get(k);
+        const open = openGrps.has(k), nk = items.filter(x => !allApprox(x.m)).length;
+        return `<div class="dGrp"><button class="dHead ${open ? "open" : ""}" data-grp="${escapeHtml(k)}"><span>${escapeHtml(k)}${k === mine ? ' <small>· أنت هنا</small>' : ""}</span><span class="cnt">${nk ? `${nk} معروفة · ` : ""}${items.length} ${open ? "⌄" : "‹"}</span></button>
+          ${open ? `<div class="dBody">${folded(items, "g:" + k)}</div>` : ""}</div>`;
       }).join("");
-    } else if (shown.length) html += '<div class="mSection">الأقرب إليك</div>' + shown.map(row).join("");
+    } else if (shown.length) html += '<div class="mSection">الأقرب إليك</div>' + folded(shown, "near");
     const hidden = rest.length - shown.length;
     if (hidden > 0) html += `<button class="bigBtn" id="showAllM">عرض كل المساجد (${rest.length})</button>`;
   }
@@ -2312,7 +2319,7 @@ async function sheetClick(e) {
   }
   if (t.dataset && t.dataset.pick !== undefined && sheetView === "pin") { pinSel = t.dataset.pick || null; pinQuery = ""; return renderPinForm(); }
   if (t.id === "showAllM") { showAllMosques = true; return renderMosqueList(); }
-  if (t.dataset && t.dataset.known !== undefined) { knownOnly = t.dataset.known === "1"; return renderMosqueList(); }
+  if (t.dataset && t.dataset.fold !== undefined) { const k = t.dataset.fold; openFolds.has(k) ? openFolds.delete(k) : openFolds.add(k); return renderMosqueList(); }
   if (t.closest && t.closest("#mapOpen")) return openMapView();
   if (t.dataset && t.dataset.grp) { const k = t.dataset.grp; openGrps.has(k) ? openGrps.delete(k) : openGrps.add(k); return renderMosqueList(); }
   if (t.id === "mSearch") return;
