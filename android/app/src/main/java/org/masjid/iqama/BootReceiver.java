@@ -11,6 +11,7 @@ public class BootReceiver extends BroadcastReceiver {
         IqamaAlarms.scheduleAll(context.getApplicationContext());
         SilentMode.restoreIfDue(context.getApplicationContext());
         SilentEngine.onBoot(context.getApplicationContext());
+        AdminCheck.onBoot(context.getApplicationContext());
         PrayerWidget.refresh(context.getApplicationContext());
     }
 }

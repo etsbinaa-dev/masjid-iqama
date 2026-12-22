@@ -1798,7 +1798,13 @@ function saveSession(j) {
             email: (j.user && j.user.email) || (admin && admin.email) || "" };
   store.set("adminSession", admin);
 }
-function adminLogout() { admin = null; store.set("adminSession", null); pendingSubs = []; renderAdmin(); }
+function adminLogout() { admin = null; store.set("adminSession", null); pendingSubs = []; renderAdmin(); syncAdminCheck(); }
+// المشرف: فحص واحد كل مساء لعدد الاقتراحات المنتظرة، وإشعار إن وُجد (في الجزء الأساسي، النسخة 51 فما فوق)
+let adminCheckOk = false;
+function syncAdminCheck() {
+  if (!adminCheckOk || !Alarm) return;
+  Alarm.setAdminCheck({ on: !!admin, url: SUPA_URL, key: SUPA_KEY }).catch(() => {});
+}
 let refreshing = null;   // طلب تجديد واحد في نفس الوقت
 async function adminToken() {
   if (!admin) return null;
@@ -1831,6 +1837,7 @@ async function adminLogin(email, password) {
     body: JSON.stringify({ email, password }) });
   if (!r.ok) throw new Error("البريد أو كلمة السر غير صحيحة");
   saveSession(await r.json());
+  syncAdminCheck();
   const rows = await (await adminFetch("/rest/v1/app_admins?select=user_id")).json();
   if (!rows.length) { adminLogout(); throw new Error("هذا الحساب ليس مشرفاً"); }
 }
@@ -2984,6 +2991,8 @@ if (Alarm) Alarm.features().then(f => {
   silentV4 = !!(f && f.silentV4);
   silentV5 = !!(f && f.silentV5);
   bgAll = !!(f && f.bgAll);
+  adminCheckOk = !!(f && f.adminCheck);
+  syncAdminCheck();
   // الشاشة تبدأ من آخر موقع أخذه الجوال في الخلفية (إن كان أحدث)، فيظهر المسجد الصحيح فوراً قبل أن يصل GPS
   if (f && f.bgPos) Alarm.bgLastPos().then(r => {
     if (!r || !r.at || posFresh || Date.now() - r.at > 6 * 3600000 || r.acc > 200) return;

@@ -32,6 +32,13 @@ public class IqamaAlarmPlugin extends Plugin {
         call.resolve();
     }
 
+    /** المشرف: فحص مسائي لعدد الاقتراحات المنتظرة (on=false يوقفه). */
+    @PluginMethod
+    public void setAdminCheck(PluginCall call) {
+        AdminCheck.configure(getContext(), Boolean.TRUE.equals(call.getBoolean("on", false)), call.getString("url"), call.getString("key"));
+        call.resolve();
+    }
+
     @PluginMethod
     public void cancelAll(PluginCall call) {
         IqamaAlarms.cancelAll(getContext());
@@ -156,6 +163,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("silentFixed", true);
         r.put("bgAll", true);
         r.put("restoreRetry", true);
+        r.put("adminCheck", true);
         call.resolve(r);
     }
 

@@ -86,6 +86,12 @@ public class AlarmReceiver extends BroadcastReceiver {
             SilentMode.restore(c, pr::finish);
             return;
         }
+        // المشرف: فحص الاقتراحات المنتظرة مرة كل مساء
+        if (a.optBoolean("adminCheck", false)) {
+            PendingResult pr = goAsync();
+            AdminCheck.run(c, pr::finish);
+            return;
+        }
         // الإرجاع الاحتياطي (بعد 3 دقائق): يتحقق أن الصوت رجع فعلاً، وإلا يحاول من جديد
         if (a.optBoolean("silentBackup", false)) {
             PendingResult pr = goAsync();
