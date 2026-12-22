@@ -504,6 +504,11 @@
     background:rgba(110,185,255,.18); color:#5fb4ff; border:1px solid rgba(110,185,255,.45); font-size:.9rem; }
   :root[data-theme="light"] .acBadge { color:#1f6fb5; }
   .mpNote { justify-content:center; text-align:center; white-space:pre-line; }
+  .fastLine { display:block; margin:4px auto 0; background:none; border:none; color:var(--accent); font-size:.85rem; cursor:pointer; padding:2px 8px; }
+  .fastLine[hidden] { display:none; }
+  .qadaRow { display:flex; align-items:center; gap:10px; }
+  .qadaRow button { width:2.2em; height:2.2em; border-radius:50%; border:1px solid var(--line); background:var(--card2); color:var(--text); font-size:1.1rem; }
+  .qadaRow b { min-width:2.5em; text-align:center; }
   .foldBtn { width:100%; background:none; border:1px dashed var(--hair); color:var(--muted); border-radius:12px; padding:10px; font-size:.9rem; cursor:pointer; }
   .mpMore summary { color:var(--accent); text-align:center; padding:8px; cursor:pointer; list-style:none; font-size:.95rem; }
   .mpMore summary::-webkit-details-marker { display:none; }
@@ -668,6 +673,7 @@
   <div class="band">
     <button class="qiblaBtn" id="qiblaBtn" aria-label="اتجاه القبلة"><svg class="si" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 5l2.5 7h-5z" fill="currentColor"/><path d="M12 19l-2.5-7h5z"/></svg></button>
     <div class="date" id="date"></div>
+    <button class="fastLine" id="fastLine" hidden></button>
     <button class="mosqueSwitch" id="mosquesBtn" aria-label="تغيير المسجد"><h1 id="name"></h1><svg class="si" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
     <button class="where whereLink" id="whereLink"><svg class="si" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg> <span id="whereText"></span><span class="wGo" id="whereMore"> · الطريق ‹</span></button>
     <div class="note bandNote" id="note"></div>
@@ -803,6 +809,13 @@
         <label for="fridayRemind"><span class="lt">يوم الجمعة<small>سورة الكهف والصلاة على النبي ﷺ</small></span>
           <input type="checkbox" id="fridayRemind">
         </label>
+        <label for="fastRemind"><span class="lt">الصيام المسنون<small>ليلة الاثنين والخميس والأيام البيض وعرفة وعاشوراء، بعد العشاء بنصف ساعة</small></span>
+          <input type="checkbox" id="fastRemind">
+        </label>
+        <div class="navRowLike" style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px">
+          <span class="lt">قضاء رمضان<small style="display:block;color:var(--muted);font-size:.8rem">الأيام التي عليك</small></span>
+          <span class="qadaRow"><button type="button" id="qadaMinus">−</button><b id="qadaN">0</b><button type="button" id="qadaPlus">+</button></span>
+        </div>
       </div>
     </div>
 
@@ -1015,6 +1028,7 @@ if (settings.silentOn === undefined) settings.silentOn = false;
 if (!settings.silentMin) settings.silentMin = 15;
 if (!settings.silentMin15) { if (settings.silentMin === 10) settings.silentMin = 15; settings.silentMin15 = true; store.set("settings", settings); }
 if (settings.fridayRemind === undefined) settings.fridayRemind = true;
+if (settings.fastRemind === undefined) settings.fastRemind = true;
 if (!settings.fontPx) settings.fontPx = 16;
 if (settings.widgetAlpha === undefined) settings.widgetAlpha = 0;
 if (settings.missOn === undefined) settings.missOn = true;
@@ -1135,6 +1149,7 @@ function render() {
     hijri = hd.toLocaleDateString("ar-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" });
   } catch {}
   $("date").textContent = hijri ? `${greg} · ${hijri}` : greg;
+  renderFastLine();
 
   const nx = findNext(now);
   const mins = Math.max(0, Math.ceil((nx.time - now) / 60000));
@@ -2837,8 +2852,70 @@ async function cleanupOld() {
   }
 }
 // تذكير الأذكار: بعد إقامة الفجر (الصباح) والعصر (المساء) بنصف ساعة
+// ---------- الصيام: عدّاد رمضان، وسجل القضاء، وتذكير ليلة الأيام المسنونة ----------
+// كل البيانات في الجوال فقط. التاريخ الهجري من تقويم أم القرى مع تعديل رؤية الهلال من الإعدادات.
+let qada = store.get("qada", 0) || 0;
+function hijriParts(d) {
+  try {
+    const hd = new Date(d.getTime() + (settings.hijriAdj || 0) * 86400000);
+    const f = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "numeric" }).formatToParts(hd);
+    return { d: +f.find(x => x.type === "day").value, m: +f.find(x => x.type === "month").value };
+  } catch { return null; }
+}
+const HMONTH = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
+function daysToRamadan(now) {
+  const d0 = new Date(now); d0.setHours(12, 0, 0, 0);
+  for (let k = 0; k < 400; k++) { const d = new Date(d0.getTime() + k * 864e5), h = hijriParts(d); if (!h) return null; if (h.m === 9 && h.d === 1) return k; }
+  return null;
+}
+// لماذا يُستحب صيام هذا اليوم؟ (فارغ = لا)
+function fastReason(d) {
+  const h = hijriParts(d); if (!h) return "";
+  if (h.m === 9 || (h.m === 10 && h.d === 1) || (h.m === 12 && h.d >= 10 && h.d <= 13) || (h.m === 8 && h.d >= 29)) return "";
+  if (h.m === 12 && h.d === 9) return "يوم عرفة";
+  if (h.m === 1 && (h.d === 9 || h.d === 10)) return h.d === 9 ? "تاسوعاء" : "عاشوراء";
+  if (h.m === 10 && h.d >= 2 && h.d <= 7) return "من الست من شوال";
+  if (h.d >= 13 && h.d <= 15) return `من الأيام البيض (${h.d} ${HMONTH[h.m - 1]})`;
+  const wd = d.getDay();
+  if (wd === 1) return "الاثنين";
+  if (wd === 4) return "الخميس";
+  return "";
+}
+function renderFastLine() {
+  const el = $("fastLine"); if (!el) return;
+  const now = new Date(), h = hijriParts(now);
+  const parts = [];
+  if (h && (h.m === 7 || h.m === 8)) { const k = daysToRamadan(now); if (k) parts.push(`🌙 بقي على رمضان ${arDays(k)}`); }
+  if (qada > 0 && !(h && h.m === 9)) parts.push(`عليك ${arDays(qada)} قضاء`);
+  el.hidden = !parts.length; el.textContent = parts.join(" · ");
+}
+function arDays(n) { return n === 1 ? "يوم واحد" : n === 2 ? "يومان" : n <= 10 ? `${n} أيام` : `${n} يوماً`; }
+function setQada(n) { qada = Math.max(0, Math.min(60, n)); store.set("qada", qada); $("qadaN").textContent = qada; renderFastLine(); scheduleFastReminders(); }
+async function scheduleFastReminders() {
+  if (!Notif) return;
+  const ids = Array.from({ length: 30 }, (_, i) => ({ id: 910 + i }));
+  try { await Notif.cancel({ notifications: ids }); } catch {}
+  if (!settings.fastRemind || !cfg) return;
+  try { await Notif.createChannel({ id: "fast", name: "تذكير الصيام", importance: 3, visibility: 1 }); } catch {}
+  const { hour: ih, minute: im } = minus(cfg.prayers[4].iqama, -30);
+  const now = new Date(), list = [];
+  for (let k = 1; k <= 30 && list.length < 30; k++) {
+    const day = new Date(now); day.setDate(now.getDate() + k); day.setHours(12, 0, 0, 0);
+    const why = fastReason(day); if (!why) continue;
+    const at = new Date(day); at.setDate(day.getDate() - 1); at.setHours(ih, im, 0, 0);
+    if (at <= now) continue;
+    const hh = hijriParts(day);
+    const sha = hh && hh.m === 8 ? " وكان النبي ﷺ يكثر الصيام في شعبان." : "";
+    const body = qada > 0 ? `غداً ${why}، وعليك ${arDays(qada)} من قضاء رمضان، فاجعله قضاءً إن استطعت.`
+      : `غداً ${why}، يُستحب صيامه.${sha}`;
+    list.push({ id: 910 + list.length, channelId: "fast", title: "🌙 تذكير الصيام", body, smallIcon: "ic_stat_iqama",
+      schedule: { at, allowWhileIdle: true } });
+  }
+  if (list.length) try { await Notif.schedule({ notifications: list }); } catch {}
+}
 async function scheduleAdhkarReminders() {
   if (!Notif) return;
+  scheduleFastReminders();
   try { await Notif.cancel({ notifications: [{ id: 901 }, { id: 902 }, { id: 903 }] }); } catch {}
   if (settings.fridayRemind) {
     try { await Notif.createChannel({ id: "adhkar", name: "تذكير الأذكار", importance: 3, visibility: 1 }); } catch {}
@@ -3248,6 +3325,12 @@ $("dndBtn").onclick = async () => { try { await Alarm.requestDnd(); } catch {} }
 $("soundSel").value = settings.sound;
 $("soundSel").onchange = e => { settings.sound = e.target.value; store.set("settings", settings); scheduleAll(); };
 $("fridayRemind").checked = settings.fridayRemind;
+$("fastRemind").checked = settings.fastRemind;
+$("fastRemind").onchange = e => { settings.fastRemind = e.target.checked; store.set("settings", settings); scheduleFastReminders(); };
+$("qadaN").textContent = qada;
+$("qadaMinus").onclick = () => setQada(qada - 1);
+$("qadaPlus").onclick = () => setQada(qada + 1);
+$("fastLine").onclick = () => { showTab("settings"); openSub("subRem"); };
 $("fridayRemind").onchange = e => { settings.fridayRemind = e.target.checked; store.set("settings", settings); scheduleAdhkarReminders(); };
 $("fontSel").value = String(settings.fontPx);
 $("fontSel").onchange = e => { settings.fontPx = Number(e.target.value); store.set("settings", settings); applyLook(); };
@@ -3940,7 +4023,7 @@ function syncStatusBar() {
     : `${$("allMin").value ? selText("allMin").replace(/\s*لكل الصلوات/, "") + " قبل الإقامة" : "مخصّص لكل صلاة"}، ${selText("soundSel")}`;
   $("notifyOffNote").hidden = !!settings.on;
   $("sumSilent").textContent = settings.silentOn ? `يرجع الصوت بعد الإقامة بـ${selText("silentMin")}` : "متوقف";
-  const rem = [settings.adhkarRemind !== false && $("adhkarRemind").checked ? "أذكار الصباح والمساء" : "", $("fridayRemind").checked ? "يوم الجمعة" : ""].filter(Boolean);
+  const rem = [settings.adhkarRemind !== false && $("adhkarRemind").checked ? "أذكار الصباح والمساء" : "", $("fridayRemind").checked ? "يوم الجمعة" : "", $("fastRemind").checked ? "الصيام" : ""].filter(Boolean);
   $("sumRem").textContent = rem.length ? rem.join("، ") : "متوقفة";
   $("sumView").textContent = `${selText("themeSel").split(" ")[0]}، خط ${selText("fontSel")}`;
 }
