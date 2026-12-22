@@ -164,6 +164,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("bgAll", true);
         r.put("restoreRetry", true);
         r.put("adminCheck", true);
+        r.put("silentVerify", true);
         call.resolve(r);
     }
 

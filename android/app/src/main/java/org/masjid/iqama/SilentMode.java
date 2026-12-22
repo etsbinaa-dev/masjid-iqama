@@ -471,6 +471,61 @@ final class SilentMode {
         return mode;
     }
 
+    /** هل «عدم الإزعاج» مفعّل فعلاً الآن؟ (-1 = لا نعرف) */
+    private static int zenNow(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !policyGranted(c)) return -1;
+        return nm.getCurrentInterruptionFilter();
+    }
+
+    private static final long[] SIL_VERIFY_MS = {2000, 3000, 4000};
+
+    /**
+     * بعد الصمت: سامسونج قد لا يطبّق «عدم الإزعاج» (التطبيق يكتب «صامت» والجوال يرنّ).
+     * نتحقق بعد 2 ثم 5 ثم 9 ثوانٍ، ونعيد التفعيل بطرق مختلفة، ونسجّل النتيجة في السجل.
+     */
+    static void verifySilent(Context c, Runnable done) {
+        verifySilent(c, 0, new StringBuilder(), done);
+    }
+
+    private static void verifySilent(Context c, int attempt, StringBuilder dbg, Runnable done) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        if (!sp.contains("before") || !"dnd".equals(sp.getString("how", ""))) { if (done != null) done.run(); return; }
+        verifyHandler.postDelayed(() -> {
+            int f = zenNow(c);
+            boolean ok = f < 0 || f > NotificationManager.INTERRUPTION_FILTER_ALL;
+            dbg.append(attempt == 0 ? "" : " · ").append(attempt + 1).append(":f").append(f);
+            if (ok || attempt + 1 >= SIL_VERIFY_MS.length) {
+                try { hist(c, new JSONObject().put("k", "v").put("ok", ok).put("d", dbg.toString())); } catch (Exception ignored) {}
+                if (done != null) try { done.run(); } catch (Exception ignored) {}
+                return;
+            }
+            reapplySilent(c, attempt);
+            verifySilent(c, attempt + 1, dbg, done);
+        }, SIL_VERIFY_MS[attempt]);
+    }
+
+    /** يعيد تفعيل «عدم الإزعاج»: المنبّهات فقط، ثم الأولوية إن رُفض. */
+    private static void reapplySilent(Context c, int attempt) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !policyGranted(c)) return;
+        try {
+            nm.setInterruptionFilter(attempt % 2 == 1 ? NotificationManager.INTERRUPTION_FILTER_PRIORITY : NotificationManager.INTERRUPTION_FILTER_ALARMS);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** أثناء الصامت (كل استيقاظ للمحرك): إن لم يكن «عدم الإزعاج» مفعّلاً، نعيده ونسجّل ذلك. */
+    static void keepSilent(Context c) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+        if (!sp.contains("before") || !"dnd".equals(sp.getString("how", ""))) return;
+        if (System.currentTimeMillis() >= sp.getLong("until", 0)) return;
+        int f = zenNow(c);
+        if (f < 0 || f > NotificationManager.INTERRUPTION_FILTER_ALL) return;
+        reapplySilent(c, 0);
+        try { hist(c, new JSONObject().put("k", "v").put("ok", zenNow(c) > NotificationManager.INTERRUPTION_FILTER_ALL).put("d", "⟲ f" + f + "→" + zenNow(c))); } catch (Exception ignored) {}
+    }
+
     /** موعد الإرجاع، وإرجاع احتياطي بعده بدقيقة، وإشعار «الجوال صامت» فيه زر «أرجع الصوت الآن». */
     private static void scheduleRestore(Context c, long until) {
         try {

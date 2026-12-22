@@ -128,6 +128,7 @@ final class SilentEngine {
         armAt(c, System.currentTimeMillis() + 5 * 60_000L);
         // صامت الآن: ينتظر موعد الإرجاع، بلا موقع
         if (sp.contains("before")) {
+            SilentMode.keepSilent(c);
             decide(c, null, false, done);
             return;
         }
@@ -161,6 +162,7 @@ final class SilentEngine {
                     save(sp, s);
                 }
                 SilentMode.logResult(c, mode == null ? "already" : "silenced", o.d, o.acc, mode, o.iq);
+                if (mode != null) fin = () -> SilentMode.verifySilent(c, done);
             } else if ("restore".equals(o.act)) {
                 SilentMode.logResult(c, "left", o.d, o.acc, null, o.iq);
                 SilentMode.markLeftNow(c, o.d);

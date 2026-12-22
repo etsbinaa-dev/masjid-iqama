@@ -3107,11 +3107,12 @@ async function refreshSilentUi() {
           : e.k === "p" ? `تخطيط ${pn[e.p] || ""}: ${e.o === "ok" || e.o === "oldloc" ? `${e.n} من أوقات الإقامة، أقرب مسجد ${e.d} م${e.o === "oldloc" ? " (آخر موقع معروف)" : ""}` : (so[e.o] || e.o)}`
           : e.k === "l" ? `فحص خروج: ${e.d >= 0 ? `${e.d} م من مكان الصمت ± ${e.a}` : "تعذّر الموقع"}`
           : e.k === "r" ? (e.ok ? "رجع الصوت" : "لم يرجع الصوت") + (e.d && (!e.ok || e.d.includes("⟲")) ? ` (${e.d})` : "")
+          : e.k === "v" ? (e.ok ? "تأكد: الجوال صامت فعلاً" : "⚠ لم يطبّق الجوال الصمت") + (e.d ? ` (${e.d})` : "")
           : e.k === "e" ? engineLine(e) : "";
         return `${t} — ${x}`;
       };
       // المحرك الجديد: سجل واحد فقط (قراراته، ونتيجة إرجاع الصوت، والاختبار اليدوي)، بلا بقايا النظام القديم
-      const shown = silentV5 ? items.filter(e => e.k === "e" || e.k === "r" || (e.k === "s" && e.t)) : items;
+      const shown = silentV5 ? items.filter(e => e.k === "e" || e.k === "r" || e.k === "v" || (e.k === "s" && e.t)) : items;
       if (silentV5) {
         const lastE = shown.filter(e => e.k === "e").pop();
         if (lastE) plan = `<br><b>آخر قرار:</b> ${escapeHtml(line(lastE))}`;
