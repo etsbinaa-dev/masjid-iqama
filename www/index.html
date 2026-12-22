@@ -329,7 +329,8 @@
   .pit.next .nxl { gap:0; }
   #pgHome > .subline { margin-block:-3px; }
   /* الرئيسية تملأ الشاشة: الصلوات تتمدد في المساحة الفارغة (بحدّ أقصى)، وتنكمش حين تظهر بطاقة مؤقتة */
-  #pgHome { min-height:calc(100dvh - 76px - env(safe-area-inset-bottom,0px)); box-sizing:border-box; }
+  /* نطرح شريط الحالة في الأعلى أيضاً (حشوة body العليا)، وإلا طالت الصفحة عن الشاشة بقدره ونزلت البطاقة الأخيرة تحت الشريط السفلي */
+  #pgHome { min-height:calc(100dvh - 76px - env(safe-area-inset-bottom,0px) - env(safe-area-inset-top,0px)); box-sizing:border-box; }
   #pgHome > #list { flex:1 1 auto; }
   #list > .pit { flex:1 0 auto; }
   #list > .pit:not(.next) { max-height:76px; }
