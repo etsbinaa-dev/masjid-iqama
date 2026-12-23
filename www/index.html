@@ -759,13 +759,16 @@
         </label>
         <button class="moreBtn" id="customBtn">تخصيص لكل صلاة ‹</button>
         <div class="prRows" id="prayerRows" hidden></div>
-        <label for="soundSel">الصوت
+        <div class="rowc"><span>الصوت</span>
+          <span class="inl"><button class="playBtn" id="soundTest" type="button" aria-label="استمع">▶</button>
           <select id="soundSel">
-            <option value="hayya">حي على الصلاة</option>
+            <option value="hayya">حي على الصلاة (الصوت الأول)</option>
+            <option value="hayyaAdhan" data-file="1">حي على الصلاة (من الأذان)</option>
+            <option value="adhanFull" data-file="1">الأذان كاملاً</option>
             <option value="chime">جرس هادئ</option>
             <option value="vibrate">اهتزاز فقط</option>
-          </select>
-        </label>
+          </select></span>
+        </div>
         <div class="rowc" id="fajrSoundBox" hidden>
           <span>صوت الفجر</span>
           <span class="inl"><button class="playBtn" id="fajrTest" type="button" aria-label="استمع للأذان">▶</button>
@@ -2646,7 +2649,7 @@ function buildAlarms(c = cfg) {
     items.push({
       id, hour: at.hour, minute: at.minute, weekday: weekday || 0,
       iq: Number(iqama.split(":")[0]) * 60 + Number(iqama.split(":")[1]),   // وقت الإقامة بالدقائق (لموعد فحص الموقع)
-      sound: id === 1 && fajrAdhanReady ? "file:" + FAJR_ADHAN : settings.sound,
+      sound: id === 1 && fajrAdhanReady ? "file:" + FAJR_ADHAN : otherSound(),
       snooze: settings.snoozeMin,   // زر «ذكّرني بعد N د» في الإشعار (0 = بلا زر)
       title: `إقامة ${name} بعد ${minsWord(n)}`,
       body: `${from ? from.name : c.mosqueName} — الإقامة ${approx === true ? "~" : ""}${fmt12(iqama)}${approx === true ? " (تقريبية)" : approx === "chg" ? " (ربما تغيّر)" : ""}`
@@ -2953,6 +2956,25 @@ async function fajrAdhanAvailable() {
   if (!Alarm) return false;
   try { await Alarm.soundInfo({ name: FAJR_ADHAN }); return true; } catch { return false; }
 }
+// صوت باقي الصلوات من نفس تسجيل الأذان: «حي على الصلاة» مقتطعة منه، أو الأذان كاملاً دون «الصلاة خير من النوم»
+const OTHER_FILES = { hayyaAdhan: "hayya_adhan.ogg", adhanFull: "adhan_full.ogg" };
+let otherSoundReady = false;
+async function saveSoundFile(name) {
+  const blob = await (await fetch("sounds/" + name, { cache: "no-store" })).blob();
+  const have = (await Alarm.soundInfo({ name }).catch(() => ({}))).size || 0;
+  if (have !== blob.size) {
+    const data = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = bad; r.readAsDataURL(blob); });
+    await Alarm.saveSound({ name, data });
+  }
+}
+async function ensureOtherSound() {
+  otherSoundReady = false;
+  const f = OTHER_FILES[settings.sound];
+  if (!f || !(await fajrAdhanAvailable())) return;
+  try { await saveSoundFile(f); otherSoundReady = true; } catch {}
+}
+// الصوت المستعمل فعلاً لباقي الصلوات (إن تعذّر حفظ الملف نرجع إلى «حي على الصلاة» الأصلي)
+const otherSound = () => OTHER_FILES[settings.sound] ? (otherSoundReady ? "file:" + OTHER_FILES[settings.sound] : "hayya") : settings.sound;
 async function ensureFajrAdhan() {
   fajrAdhanReady = false;
   if (settings.fajrSound !== "adhan" || !(await fajrAdhanAvailable())) return;
@@ -2993,6 +3015,7 @@ async function scheduleAll() {
     const granted = await askPermission();
     $("notifBtn").hidden = granted; syncPerm();
     await ensureFajrAdhan();
+    await ensureOtherSound();
     // في السفر: تنبيهات أقرب مسجد مسجّل لكن «متوقفة» (off)، فلا ترنّ حتى يرى الفحص قبل الصلاة أنك رجعت قرب مساجدك
     const alarms = currentWhy === "travel" ? travelPausedAlarms() : buildAlarms(), plan = buildAutoPlan(alarms);
     const silentItems = buildSilentPlan();
@@ -3068,7 +3091,14 @@ $("fajrTest").onclick = async () => {
   if (!fajrAdhanReady) { alert("اختر «الأذان كاملاً» أولاً."); return; }
   try { await Alarm.test({ seconds: 1, sound: "file:" + FAJR_ADHAN, title: "تجربة الأذان", body: "اضغط «إيقاف الأذان» أو زر الصوت لإيقافه" }); } catch {}
 };
-fajrAdhanAvailable().then(ok => { $("fajrSoundBox").hidden = !ok; });
+fajrAdhanAvailable().then(ok => { $("fajrSoundBox").hidden = !ok; if (!ok) for (const o of $("soundSel").querySelectorAll("[data-file]")) o.remove(); });
+$("soundTest").onclick = async () => {
+  if (!Alarm) return;
+  await ensureOtherSound();
+  const snd = otherSound();
+  if (snd === "vibrate") { alert("هذا الاختيار اهتزاز فقط، بلا صوت."); return; }
+  try { await Alarm.test({ seconds: 1, sound: snd, title: "تجربة صوت التنبيه", body: "اضغط زر الصوت أو «إيقاف» لإيقافه" }); } catch {}
+};
 // زر «ذكّرني» يحتاج النظام الداخلي 6 أو أحدث (فيه features)
 $("snoozeSel").value = String(settings.snoozeMin);
 $("snoozeSel").onchange = e => { settings.snoozeMin = Number(e.target.value); store.set("settings", settings); scheduleAll(); };
