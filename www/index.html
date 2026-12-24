@@ -3308,7 +3308,7 @@ $("silentSim").onclick = async () => {
 async function buildDiagReport() {
   const out = [], call = async (name, f) => { try { out.push(`${name}: ${JSON.stringify(await f())}`); } catch (e) { out.push(`${name}: تعذّر (${(e && e.message) || e})`); } };
   out.push(`تقرير أوقات الإقامة — ${new Date().toLocaleString("ar-u-nu-latn")}`);
-  out.push(`النسخة ${appVersion} · ${navigator.userAgent}`);
+  out.push(`النسخة ${fmtVer(appVersion)} (${appVersion}) · ${navigator.userAgent}`);
   await refreshSilentUi(); try { await refreshBgLoc(); } catch {}
   for (const id of ["bgStat", "missStat", "silentStat"]) {
     if ($(id).hidden) continue;
@@ -3984,7 +3984,14 @@ async function latestRelease() {
            native: web ? parseInt(web.m[1], 10) : 99, webUrl: web ? web.a.browser_download_url : null };
 }
 // رقم النسخة للعرض: 69 ← 0.69، و100 ← 1.0، و101 ← 1.1 ...
-function fmtVer(v) { return v < 100 ? `0.${v}` : `${Math.floor(v / 100)}.${v % 100}`; }
+// من 200 فصاعداً: 200 ← 2.0، و201 ← 2.0.1، و210 ← 2.1، و211 ← 2.1.1 (الرقم الداخلي يبقى كما هو للتحديث)
+function fmtVer(v) {
+  v = Number(v) || 0;
+  if (v < 100) return `0.${v}`;
+  if (v < 200) return `${Math.floor(v / 100)}.${v % 100}`;
+  const a = Math.floor(v / 100), b = Math.floor(v % 100 / 10), c = v % 10;
+  return c ? `${a}.${b}.${c}` : `${a}.${b}`;
+}
 // سطر صغير يبيّن حالة التحديث تحت رقم النسخة (ويساعد على معرفة سبب أي مشكلة)
 function otaStatus(t) { $("otaStatus").textContent = t; }
 async function checkUpdate() {
@@ -4009,21 +4016,21 @@ async function checkUpdate() {
       for (const b of bundles) if (b.version === v && b.status !== "success") { try { await Updater.delete({ id: b.id }); } catch {} }
       if (!bundle) {
         step = "تنزيل التحديث";
-        otaStatus(`جارٍ تنزيل التحديث ${latest}…`);
+        otaStatus(`جارٍ تنزيل التحديث ${fmtVer(latest)}…`);
         bundle = await Updater.download({ url: web.url, version: v });
       }
       step = "تجهيز التحديث";
       await Updater.next({ id: bundle.id });   // يُطبَّق حين يُغلق التطبيق أو يُرسَل للخلفية
-      otaStatus(`التحديث ${latest} جاهز`);
+      otaStatus(`التحديث ${fmtVer(latest)} جاهز`);
       // أو فوراً بضغطة على الشريط
       readyBundle = bundle.id;
-      $("updateBar").textContent = `تحديث جديد جاهز (${latest}) — اضغط لتطبيقه الآن`;
+      $("updateBar").textContent = `تحديث جديد جاهز (${fmtVer(latest)}) — اضغط لتطبيقه الآن`;
       $("updateBar").hidden = false;
       return;
     }
     // يحتاج نظاماً داخلياً أحدث: تنزيل ملف التطبيق
     otaStatus("");
-    $("updateBar").textContent = `تحديث مهم للتطبيق (${latest}) — اضغط للتنزيل`;
+    $("updateBar").textContent = `تحديث مهم للتطبيق (${fmtVer(latest)}) — اضغط للتنزيل`;
     $("updateBar").hidden = false;
   } catch (e) {
     otaStatus(`تعذّر التحديث (${step}): ${(e && (e.message || e.code)) || e}`.slice(0, 160));
