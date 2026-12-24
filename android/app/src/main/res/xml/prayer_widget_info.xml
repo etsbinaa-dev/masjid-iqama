@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- بلا حد أقصى للعرض: يتمدد حتى عرض الشاشة كاملاً (كان targetCellWidth يحدّه في سامسونج). يتحدّث الودجت وحده بعد كل إقامة (منبّه غير موقظ)، وكل 30 دقيقة احتياطاً -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="org.masjid.iqama.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:description="@string/widget_desc"
     android:initialLayout="@layout/prayer_widget"
     android:minWidth="250dp"

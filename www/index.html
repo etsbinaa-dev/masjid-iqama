@@ -1640,6 +1640,8 @@ function checkWidgetAction() {
     const a = (r && r.action) || "";
     if (a === "qibla" && $("qiblaView").hidden) openQibla();
     // ودجت «أذكار الآن»: يفتح الأذكار المقترحة مباشرة، أو صفحة الأذكار
+    // «إعدادات الودجت» من الضغط المطوّل على الودجت: صفحة «العرض والودجت»
+    else if (a === "settings:view") { showTab("settings"); openSub("subView"); }
     else if (a.startsWith("adhkar:")) { const sec = a.slice(7); if (sec === "kahf") openKahf(); else if (sec) openAdhkar(sec); else showTab("adhkar"); }
   }).catch(() => {});
 }
