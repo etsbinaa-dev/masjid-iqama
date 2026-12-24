@@ -207,7 +207,11 @@ public class PrayerWidget extends AppWidgetProvider {
                     android.graphics.Bitmap hb = hn == 0 ? null : hijriBitmap(c, m, id, hijri, HN_ALPHA[hn]);
                     v.setViewVisibility(R.id.w_hbg, hb == null ? android.view.View.GONE : android.view.View.VISIBLE);
                     if (hb != null) v.setImageViewBitmap(R.id.w_hbg, hb);
-                    v.setTextViewText(R.id.w_date, hb == null ? hijri : today.get(Calendar.DAY_OF_MONTH) + " " + MONTHS[today.get(Calendar.MONTH)] + " " + today.get(Calendar.YEAR));
+                    String dateLine = hb == null ? hijri : today.get(Calendar.DAY_OF_MONTH) + " " + MONTHS[today.get(Calendar.MONTH)] + " " + today.get(Calendar.YEAR);
+                    // عدّاد رمضان (في رجب وشعبان) تكتبه الواجهة لكل يوم، فيتحدّث وحده كل يوم
+                    String ram = main == null ? "" : optPath(main, "ram", key(today));
+                    if (!ram.isEmpty()) dateLine = dateLine + " · " + ram;
+                    v.setTextViewText(R.id.w_date, dateLine);
                     // سطر واحد للصلاة والمسجد، والعدّ تحته «الإقامة بعد ...» (يوفّر سطراً فتظهر أوقات الأعمدة كاملة)
                     // بلا «(غداً)»: الأعمدة والعدّ توضّح ذلك؛ والاسم الطويل نحذف «مسجد» من أوله قبل أن يُقطع
                     String mName = w.optString("name"), line = next.optString(0) + " · " + mName;

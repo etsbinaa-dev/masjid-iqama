@@ -1608,7 +1608,7 @@ function findMissed(now = new Date()) {
 const ymdKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 // full: للمسجد المعروض نضيف التاريخ الهجري واسم اليوم ووقت الأذان (واحد للمدينة، فلا نكرره مع كل مسجد)
 function widgetData(c, name, full = false) {
-  const days = {}, hijri = {}, adhan = {}, sun = {}, now = new Date();
+  const days = {}, hijri = {}, adhan = {}, sun = {}, ram = {}, now = new Date();
   for (let k = 0; k < 8; k++) {
     const d = new Date(now); d.setDate(now.getDate() + k);
     const key = ymdKey(d);
@@ -1621,6 +1621,8 @@ function widgetData(c, name, full = false) {
       // اسم اليوم يرسمه الودجت بخط أميري؛ هنا التاريخ الهجري فقط
       hijri[key] = hd.toLocaleDateString("ar-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" });
     } catch {}
+    // عدّاد رمضان في سطر التاريخ بالودجت (في رجب وشعبان فقط)
+    try { const h = hijriParts(d); if (h && (h.m === 7 || h.m === 8)) { const n = daysToRamadan(d); if (n) ram[key] = `🌙 رمضان بعد ${arDays(n)}`; } } catch {}
     if (typeof c.lat === "number" && !c.travel) {
       const t = prayerTimesFor(d, c.lat, c.lng);
       // الشروق والغروب بالدقائق: لسماء ودجت «باب المسجد» وموضع الشمس أو القمر
@@ -1628,7 +1630,7 @@ function widgetData(c, name, full = false) {
       adhan[key] = PKEYS.map((pk, i) => c.prayers[i] && c.prayers[i].adhan || (t && t[pk] !== null ? hhmm(t[pk]) : ""));
     }
   }
-  return full ? { name, days, hijri, adhan, sun, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, hnum: 0, hadj: settings.hijriAdj || 0 } } : { name, days };
+  return full ? { name, days, hijri, adhan, sun, ram, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, hnum: 0, hadj: settings.hijriAdj || 0 } } : { name, days };
 }
 let widgetOk = false, widgetSent = "", widgetAct = false;
 // زر القبلة في الودجت يفتح التطبيق ويترك طلباً نقرؤه هنا
