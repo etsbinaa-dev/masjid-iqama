@@ -136,10 +136,38 @@ final class SilentEngine {
             decide(c, null, true, done);
             return;
         }
-        Locator.get(c, 15_000L, 20f, 60_000L, (loc, src) -> decide(c, loc, false, done));
+        Locator.get(c, 15_000L, 20f, 60_000L, (loc, src) -> {
+            // «قرب المسجد لا فيه» (بين 50 و250 م من مسجد): قد تكون القراءة خاطئة داخل المبنى،
+            // فنعيدها بالأقمار الصناعية والمدمج قبل أن نقرر أنك خارج المسجد
+            // (مرة كل دقيقتين ونصف على الأكثر، حتى لا يُرهق البطارية من كان بيته قرب المسجد)
+            SharedPreferences ps0 = c.getSharedPreferences(PREFS, 0);
+            long t0 = System.currentTimeMillis();
+            if (loc != null && nearButOut(c, loc) && t0 - ps0.getLong("precAt", 0) > 150_000L) {
+                ps0.edit().putLong("precAt", t0).apply();
+                Locator.getPrecise(c, 25_000L, 15f, (p, ps) -> {
+                    if (p != null) decide(c, p, false, done, ps);
+                    else decide(c, loc, false, done, src);
+                });
+                return;
+            }
+            decide(c, loc, false, done, src);
+        });
+    }
+
+    private static boolean nearButOut(Context c, Location loc) {
+        double dmin = -1;
+        for (double[] row : table(c)) {
+            double d = SilentCore.dist(loc.getLatitude(), loc.getLongitude(), row[0], row[1]);
+            if (dmin < 0 || d < dmin) dmin = d;
+        }
+        return dmin > SilentCore.IN_M && dmin <= 250;
     }
 
     private static void decide(Context c, Location loc, boolean noperm, Runnable done) {
+        decide(c, loc, noperm, done, null);
+    }
+
+    private static void decide(Context c, Location loc, boolean noperm, Runnable done, String src) {
         SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
         long now = System.currentTimeMillis();
         try {
@@ -172,7 +200,7 @@ final class SilentEngine {
             sp.edit().putBoolean("eIdle", o.idle).apply();
             if (o.next > now) armAt(c, o.next);
             SilentMode.hist(c, new JSONObject().put("k", "e").put("o", o.why).put("d", Math.round(o.d))
-                .put("a", Math.round(o.acc)).put("q", o.iq).put("n", o.next));
+                .put("a", Math.round(o.acc)).put("q", o.iq).put("n", o.next).put("s", src == null ? "" : src));
             PrayerWidget.refresh(c);
             if (fin != null) fin.run();
         } catch (Exception e) {

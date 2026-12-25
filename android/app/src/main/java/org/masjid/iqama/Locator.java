@@ -40,6 +40,11 @@ final class Locator {
     private static float score(Location l) {
         return acc(l) + (stale(l) ? 10000f : 0f);
     }
+    // موقع الواي فاي والأبراج داخل المباني قد يدّعي دقة 10 م وهو مخطئ بنحو 100 م (المسجد):
+    // يُقبل احتياطاً فقط، فلا يُفضَّل على موقع الأقمار أو المدمج، ولا يُنهي الانتظار وحده
+    private static float score(Location l, String src) {
+        return score(l) + ("net".equals(src) ? 60f : 0f);
+    }
 
     /** waitMs: أقصى انتظار. goodAcc: دقة كافية للتوقف فوراً. maxAgeMs: أقدم عمر مقبول لآخر موقع معروف. */
     @SuppressLint("MissingPermission")
@@ -99,10 +104,59 @@ final class Locator {
                         if (fired[0]) return;
                         // موقع قديم محفوظ (أكثر من 20 ثانية) يُقبل احتياطاً فقط: لا يُفضَّل على موقع حديث ولا يُنهي الانتظار
                         // (الخلل: فحص الخروج أخذ موقعاً من داخل المسجد وأنت قد ابتعدت 280 م)
-                        if (l != null && (best[0] == null || score(l) < score(best[0]))) {
+                        if (l != null && (best[0] == null || score(l, src) < score(best[0], bestSrc[0]))) {
                             best[0] = l;
                             bestSrc[0] = src;
                         }
+                        go = (l != null && !stale(l) && acc(l) <= goodAcc && !"net".equals(src)) | --pending[0] <= 0;
+                    }
+                    if (go) finish.run();
+                });
+            } catch (Exception e) {
+                boolean last;
+                synchronized (fired) { last = --pending[0] <= 0; }
+                if (last) finish.run();
+            }
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(finish, waitMs);
+    }
+
+    /**
+     * قراءة دقيقة: الأقمار الصناعية والمدمج فقط (بلا الواي فاي وحده وبلا موقع محفوظ قديم).
+     * يستعملها الصامت حين يبدو أنك قرب المسجد لا فيه، قبل أن يقرر. null إن لم يأتِ شيء حديث.
+     */
+    @SuppressLint("MissingPermission")
+    static void getPrecise(Context c, long waitMs, float goodAcc, Cb cb) {
+        LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+        if (lm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) { cb.on(null, null); return; }
+        List<String> providers = new ArrayList<>();
+        try { if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) providers.add(LocationManager.GPS_PROVIDER); } catch (Exception ignored) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try {
+            if (lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) providers.add(LocationManager.FUSED_PROVIDER);
+        } catch (Exception ignored) {}
+        if (providers.isEmpty()) { cb.on(null, null); return; }
+        final boolean[] fired = { false };
+        final Location[] best = { null };
+        final String[] bestSrc = { null };
+        final int[] pending = { providers.size() };
+        final List<CancellationSignal> signals = new ArrayList<>();
+        Runnable finish = () -> {
+            synchronized (fired) { if (fired[0]) return; fired[0] = true; }
+            for (CancellationSignal cs : signals) try { cs.cancel(); } catch (Exception ignored) {}
+            Location loc = best[0] != null && !stale(best[0]) ? best[0] : null;
+            if (loc != null && acc(loc) <= 300) SilentMode.savePos(c, loc);
+            cb.on(loc, loc == null ? null : bestSrc[0] + "+");
+        };
+        for (String p : providers) {
+            CancellationSignal cs = new CancellationSignal();
+            signals.add(cs);
+            final String src = LocationManager.GPS_PROVIDER.equals(p) ? "gps" : "fused";
+            try {
+                lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
+                    boolean go;
+                    synchronized (fired) {
+                        if (fired[0]) return;
+                        if (l != null && !stale(l) && (best[0] == null || acc(l) < acc(best[0]))) { best[0] = l; bestSrc[0] = src; }
                         go = (l != null && !stale(l) && acc(l) <= goodAcc) | --pending[0] <= 0;
                     }
                     if (go) finish.run();

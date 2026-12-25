@@ -3183,7 +3183,9 @@ function nextSilentCheck() {
 // سطر من سجل المحرك الجديد: القرار، والمسافة، وموعد الاستيقاظ التالي
 function engineLine(e) {
   const t = v => new Date(v).toLocaleTimeString("ar-u-nu-latn", { hour: "numeric", minute: "2-digit" });
-  const d = e.d >= 0 ? `${e.d} م${e.a > 0 ? ` ± ${e.a}` : ""}` : "";
+  // مصدر القراءة: أقمار، أو واي فاي، أو مدمج؛ و«+» = قراءة دقيقة أعيدت لأنك بدوت قرب المسجد لا فيه
+  const SRC = { gps: "أقمار", net: "واي فاي", fused: "مدمج", last: "محفوظ", "gps+": "أقمار، إعادة دقيقة", "fused+": "مدمج، إعادة دقيقة" };
+  const d = e.d >= 0 ? `${e.d} م${e.a > 0 ? ` ± ${e.a}` : ""}${e.s ? ` · ${SRC[e.s] || e.s}` : ""}` : "";
   const iq = e.q >= 0 ? ` لإقامة ${fmt12(hhmm(e.q))}` : "";
   const txt = {
     silence: `صمت الجوال${iq} (المسجد على بعد ${d})`, already: `الجوال صامت أصلاً${iq}`,
