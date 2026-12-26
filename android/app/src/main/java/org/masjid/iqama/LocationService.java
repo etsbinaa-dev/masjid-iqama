@@ -65,8 +65,8 @@ public class LocationService extends Service {
         } catch (Exception e) {
             done.run();
         }
-        // أمان: لا تبقى الخدمة أكثر من 45 ثانية مهما حدث
-        handler.postDelayed(this::stopAll, 45_000L);
+        // أمان: لا تبقى الخدمة أكثر من 75 ثانية مهما حدث (الفحص العادي 15 ث + التتبّع المتصل قرب المسجد 30 ث)
+        handler.postDelayed(this::stopAll, 75_000L);
         return START_NOT_STICKY;
     }
 

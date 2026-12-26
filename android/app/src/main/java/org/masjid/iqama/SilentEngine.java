@@ -138,13 +138,13 @@ final class SilentEngine {
         }
         Locator.get(c, 15_000L, 20f, 60_000L, (loc, src) -> {
             // «قرب المسجد لا فيه» (بين 50 و250 م من مسجد): قد تكون القراءة خاطئة داخل المبنى،
-            // فنعيدها بالأقمار الصناعية والمدمج قبل أن نقرر أنك خارج المسجد
+            // فنتتبّع الموقع نصف دقيقة متصلة (كالتطبيق مفتوحاً) قبل أن نقرر أنك خارج المسجد
             // (مرة كل دقيقتين ونصف على الأكثر، حتى لا يُرهق البطارية من كان بيته قرب المسجد)
             SharedPreferences ps0 = c.getSharedPreferences(PREFS, 0);
             long t0 = System.currentTimeMillis();
             if (loc != null && nearButOut(c, loc) && t0 - ps0.getLong("precAt", 0) > 150_000L) {
                 ps0.edit().putLong("precAt", t0).apply();
-                Locator.getPrecise(c, 25_000L, 15f, (p, ps) -> {
+                Locator.getPrecise(c, 30_000L, 15f, (p, ps) -> {
                     if (p != null) decide(c, p, false, done, ps);
                     else decide(c, loc, false, done, src);
                 });

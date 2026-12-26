@@ -122,13 +122,14 @@ final class Locator {
     }
 
     /**
-     * قراءة دقيقة: الأقمار الصناعية والمدمج فقط (بلا الواي فاي وحده وبلا موقع محفوظ قديم).
-     * يستعملها الصامت حين يبدو أنك قرب المسجد لا فيه، قبل أن يقرر. null إن لم يأتِ شيء حديث.
+     * قراءة دقيقة: تتبّع متصل بالأقمار الصناعية والمدمج طوال waitMs (كما يحدث والتطبيق مفتوح)،
+     * لأن أول قراءة داخل المبنى تخطئ بنحو 80 م وتدّعي دقة 15 م، ثم تستقر مع استمرار التتبّع.
+     * نأخذ آخر قراءة حديثة (الأكثر استقراراً)، وإلا الأدق. null إن لم يأتِ شيء.
      */
     @SuppressLint("MissingPermission")
     static void getPrecise(Context c, long waitMs, float goodAcc, Cb cb) {
         LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-        if (lm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) { cb.on(null, null); return; }
+        if (lm == null) { cb.on(null, null); return; }
         List<String> providers = new ArrayList<>();
         try { if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) providers.add(LocationManager.GPS_PROVIDER); } catch (Exception ignored) {}
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) try {
@@ -136,37 +137,34 @@ final class Locator {
         } catch (Exception ignored) {}
         if (providers.isEmpty()) { cb.on(null, null); return; }
         final boolean[] fired = { false };
-        final Location[] best = { null };
-        final String[] bestSrc = { null };
-        final int[] pending = { providers.size() };
-        final List<CancellationSignal> signals = new ArrayList<>();
+        final Location[] last = { null }, best = { null };
+        final String[] lastSrc = { null }, bestSrc = { null };
+        final List<android.location.LocationListener> listeners = new ArrayList<>();
         Runnable finish = () -> {
             synchronized (fired) { if (fired[0]) return; fired[0] = true; }
-            for (CancellationSignal cs : signals) try { cs.cancel(); } catch (Exception ignored) {}
-            Location loc = best[0] != null && !stale(best[0]) ? best[0] : null;
+            for (android.location.LocationListener l : listeners) try { lm.removeUpdates(l); } catch (Exception ignored) {}
+            Location loc = null; String src = null;
+            // آخر قراءة إن كانت دقتها معقولة، وإلا الأدق مما جاء
+            if (last[0] != null && !stale(last[0]) && acc(last[0]) <= Math.max(goodAcc * 2, 30f)) { loc = last[0]; src = lastSrc[0]; }
+            else if (best[0] != null && !stale(best[0])) { loc = best[0]; src = bestSrc[0]; }
             if (loc != null && acc(loc) <= 300) SilentMode.savePos(c, loc);
-            cb.on(loc, loc == null ? null : bestSrc[0] + "+");
+            cb.on(loc, loc == null ? null : src + "+");
         };
         for (String p : providers) {
-            CancellationSignal cs = new CancellationSignal();
-            signals.add(cs);
             final String src = LocationManager.GPS_PROVIDER.equals(p) ? "gps" : "fused";
+            android.location.LocationListener ll = l -> {
+                synchronized (fired) {
+                    if (fired[0] || l == null) return;
+                    last[0] = l; lastSrc[0] = src;
+                    if (best[0] == null || acc(l) < acc(best[0])) { best[0] = l; bestSrc[0] = src; }
+                }
+            };
             try {
-                lm.getCurrentLocation(p, cs, ContextCompat.getMainExecutor(c), l -> {
-                    boolean go;
-                    synchronized (fired) {
-                        if (fired[0]) return;
-                        if (l != null && !stale(l) && (best[0] == null || acc(l) < acc(best[0]))) { best[0] = l; bestSrc[0] = src; }
-                        go = (l != null && !stale(l) && acc(l) <= goodAcc) | --pending[0] <= 0;
-                    }
-                    if (go) finish.run();
-                });
-            } catch (Exception e) {
-                boolean last;
-                synchronized (fired) { last = --pending[0] <= 0; }
-                if (last) finish.run();
-            }
+                lm.requestLocationUpdates(p, 1000L, 0f, ll, Looper.getMainLooper());
+                listeners.add(ll);
+            } catch (Exception ignored) {}
         }
+        if (listeners.isEmpty()) { cb.on(null, null); return; }
         new Handler(Looper.getMainLooper()).postDelayed(finish, waitMs);
     }
 
