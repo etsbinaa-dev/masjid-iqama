@@ -43,8 +43,26 @@ final class MissCheck {
     static void run(Context c, JSONObject a, Runnable done) {
         long firedAt = System.currentTimeMillis();
         locate(c, loc -> {
+            // بين 50 و100 م من مسجد: قد تكون في بيت قريب منه لا فيه، أو في المسجد وقراءة المبنى خاطئة.
+            // نتتبّع الموقع نصف دقيقة متصلة، ثم نعدّك في المسجد فقط إن كنت على 50 م أو أقل
+            if (loc != null && !(loc.hasAccuracy() && loc.getAccuracy() > MAX_ACC)) {
+                float nd = nearest(a, loc);
+                if (nd > IN_MOSQUE_STRICT_M && nd <= IN_MOSQUE_M) {
+                    Locator.getPrecise(c, 30_000L, 15f, (p, ps) -> {
+                        try {
+                            if (p != null) decide(c, a, p, firedAt, IN_MOSQUE_STRICT_M);
+                            else decide(c, a, loc, firedAt, IN_MOSQUE_M);
+                        } catch (Exception e) {
+                            log(c, "error", a.optString("prayer"), -1, "");
+                        } finally {
+                            done.run();
+                        }
+                    });
+                    return;
+                }
+            }
             try {
-                if (loc != null && !(loc.hasAccuracy() && loc.getAccuracy() > MAX_ACC)) decide(c, a, loc, firedAt);
+                if (loc != null && !(loc.hasAccuracy() && loc.getAccuracy() > MAX_ACC)) decide(c, a, loc, firedAt, IN_MOSQUE_M);
                 else log(c, loc == null ? "noloc" : "weak", a.optString("prayer"), loc == null ? -1 : Math.round(loc.getAccuracy()), "");
             } catch (Exception e) {
                 log(c, "error", a.optString("prayer"), -1, "");
@@ -54,7 +72,23 @@ final class MissCheck {
         });
     }
 
-    private static void decide(Context c, JSONObject a, Location here, long firedAt) throws Exception {
+    private static final float IN_MOSQUE_STRICT_M = 50f;
+
+    private static float nearest(JSONObject a, Location here) {
+        JSONArray g = a.optJSONArray("g");
+        float best = Float.MAX_VALUE;
+        if (g == null) return best;
+        float[] d = new float[1];
+        for (int i = 0; i < g.length(); i++) {
+            JSONArray p = g.optJSONArray(i);
+            if (p == null) continue;
+            Location.distanceBetween(here.getLatitude(), here.getLongitude(), p.optDouble(0), p.optDouble(1), d);
+            if (d[0] < best) best = d[0];
+        }
+        return best;
+    }
+
+    private static void decide(Context c, JSONObject a, Location here, long firedAt, float inM) throws Exception {
         JSONArray g = a.optJSONArray("g"), groups = a.optJSONArray("groups");
         if (g == null || groups == null) return;
         float[] d = new float[1];
@@ -67,7 +101,7 @@ final class MissCheck {
             if (d[0] < nearD) { nearD = d[0]; near = i; }
         }
         String pr = a.optString("prayer");
-        if (near < 0 || nearD <= IN_MOSQUE_M) { log(c, "inMosque", pr, Math.round(nearD), ""); return; }
+        if (near < 0 || nearD <= inM) { log(c, "inMosque", pr, Math.round(nearD), ""); return; }
         if (nearD > MAX_KM * 1000) { log(c, "far", pr, Math.round(nearD), ""); return; }
         // الصلاة التي فاتتك: صلاة أقرب مسجد إليك (إن لم تكن إقامته الآن فلا شيء)
         JSONArray cands = null;

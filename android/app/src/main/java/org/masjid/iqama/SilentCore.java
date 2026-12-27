@@ -127,6 +127,24 @@ final class SilentCore {
      * القرار. now: الوقت الآن. fix: الموقع (أو null). silentMin: مدة الصامت (0 = حتى أخرج من المسجد).
      * excluded: هذا المكان من «لست في المسجد». يعدّل s.
      */
+    /** هل يوجد مسجد على بعد maxM أو أقل نافذةُ صمته مفتوحة الآن (من قبل الإقامة بـ10 د إلى بعدها بـ15 د)؟ */
+    static boolean openNear(List<double[]> table, long now, double lat, double lng, double maxM) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(now);
+        int nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+        int wd = cal.get(Calendar.DAY_OF_WEEK);
+        for (double[] row : table) {
+            if (dist(lat, lng, row[0], row[1]) > maxM) continue;
+            for (int p = 0; p < 5; p++) {
+                int iq = iqamaOf(row, p, wd);
+                if (iq < 0) continue;
+                int after = p == 1 && wd == Calendar.FRIDAY ? FRIDAY_AFTER : WIN_AFTER;
+                if (nowMin >= iq - WIN_BEFORE && nowMin <= iq + after) return true;
+            }
+        }
+        return false;
+    }
+
     static Out tick(State s, long now, Fix fix, List<double[]> table, int silentMin, boolean excluded) {
         Out o = new Out();
         Calendar cal = Calendar.getInstance();

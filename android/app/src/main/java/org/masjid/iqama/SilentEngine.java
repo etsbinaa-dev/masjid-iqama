@@ -160,7 +160,9 @@ final class SilentEngine {
             double d = SilentCore.dist(loc.getLatitude(), loc.getLongitude(), row[0], row[1]);
             if (dmin < 0 || d < dmin) dmin = d;
         }
-        return dmin > SilentCore.IN_M && dmin <= 250;
+        // وفقط إن كانت نافذة صمت مسجد قريب مفتوحة الآن: قبلها لا فائدة (البيت قرب المسجد كان يشغّل الأقمار ساعة كاملة)
+        return dmin > SilentCore.IN_M && dmin <= 250
+            && SilentCore.openNear(table(c), System.currentTimeMillis(), loc.getLatitude(), loc.getLongitude(), 250);
     }
 
     private static void decide(Context c, Location loc, boolean noperm, Runnable done) {
