@@ -166,6 +166,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("adminCheck", true);
         r.put("silentVerify", true);
         r.put("liveBar", true);
+        r.put("apkInstall", true);
         call.resolve(r);
     }
 
@@ -321,5 +322,53 @@ public class IqamaAlarmPlugin extends Plugin {
     public void stopSound(PluginCall call) {
         AlarmReceiver.stopSound();
         call.resolve();
+    }
+
+    /**
+     * تحديث بضغطتين: ينزّل ملف التطبيق إلى ذاكرة التطبيق المؤقتة، ثم يفتح نافذة التثبيت في أندرويد.
+     * أول مرة قد يطلب أندرويد السماح للتطبيق بتثبيت التحديثات: نفتح تلك الصفحة ونرجع {perm:true}.
+     */
+    @PluginMethod
+    public void installApk(PluginCall call) {
+        final String url = call.getString("url", "");
+        new Thread(() -> {
+            try {
+                android.content.Context c = getContext();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !c.getPackageManager().canRequestPackageInstalls()) {
+                    Intent s = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(s);
+                    JSObject r = new JSObject(); r.put("perm", true); call.resolve(r);
+                    return;
+                }
+                java.io.File f = new java.io.File(c.getCacheDir(), "update.apk");
+                java.net.HttpURLConnection h = null;
+                String u = url;
+                // روابط GitHub تحوّل إلى خادم آخر: نتبع التحويل يدوياً (حتى 5 مرات)
+                for (int k = 0; k < 5; k++) {
+                    h = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+                    h.setInstanceFollowRedirects(false);
+                    h.setConnectTimeout(20000);
+                    h.setReadTimeout(30000);
+                    int code = h.getResponseCode();
+                    if (code >= 300 && code < 400 && h.getHeaderField("Location") != null) { u = h.getHeaderField("Location"); h.disconnect(); continue; }
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    break;
+                }
+                try (java.io.InputStream in = h.getInputStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                h.disconnect();
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", f);
+                Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
+                JSObject r = new JSObject(); r.put("ok", true); call.resolve(r);
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        }).start();
     }
 }

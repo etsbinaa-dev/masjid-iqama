@@ -3121,6 +3121,7 @@ if (Alarm) Alarm.features().then(f => {
   bgAll = !!(f && f.bgAll);
   adminCheckOk = !!(f && f.adminCheck);
   $("liveBox").hidden = !(f && f.liveBar);
+  apkInstallOk = !!(f && f.apkInstall);
   syncAdminCheck();
   // الشاشة تبدأ من آخر موقع أخذه الجوال في الخلفية (إن كان أحدث)، فيظهر المسجد الصحيح فوراً قبل أن يصل GPS
   if (f && f.bgPos) Alarm.bgLastPos().then(r => {
@@ -4051,9 +4052,21 @@ async function checkUpdate() {
   }
 }
 // يفتح رابط التحميل في المتصفح، ثم يفتح الشخص الملف ويضغط "تثبيت"
-let readyBundle = null;
+let readyBundle = null, apkInstallOk = false, apkBusy = false;
 $("updateBar").onclick = async () => {
   if (readyBundle && Updater) { try { await Updater.set({ id: readyBundle }); return; } catch {} }   // يعيد تحميل التطبيق بالنسخة الجديدة
+  // تحديث بضغطتين (النظام الداخلي 59+): ينزّل الملف داخل التطبيق ويفتح نافذة التثبيت مباشرة
+  if (apkInstallOk && !apkBusy) {
+    apkBusy = true;
+    const bar = $("updateBar"), old = bar.textContent;
+    bar.textContent = "جارٍ تنزيل التحديث… انتظر قليلاً";
+    try {
+      const r = await Alarm.installApk({ url: APK_URL });
+      bar.textContent = r && r.perm ? "اسمح للتطبيق بتثبيت التحديثات، ثم ارجع واضغط الشريط مرة أخرى" : old;
+    } catch { bar.textContent = old; window.location.href = APK_URL; }
+    apkBusy = false;
+    return;
+  }
   window.location.href = APK_URL;
 };
 $("shareApp").onclick = () => {
