@@ -46,6 +46,7 @@
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <!-- الأذان كاملاً: خدمة أمامية تشغّل الصوت الطويل وتتوقف بزر الإيقاف أو زر الصوت -->
         <!-- فحص الموقع قبل الصلاة (الصامت واختيار المسجد): خدمة أمامية لثوانٍ لتأخذ GPS كاملاً -->
+        <receiver android:name=".LiveBar" android:exported="false" />
         <service android:name=".LocationService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".AdhanService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- الودجت على الشاشة الرئيسية للجوال: الصلاة القادمة ووقت إقامتها -->
@@ -111,6 +112,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- إذن التنبيه في الوقت الدقيق: يُمنح تلقائياً لتطبيقات المنبّه (أندرويد 13 فأحدث) -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />

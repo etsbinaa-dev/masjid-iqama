@@ -864,6 +864,11 @@
           <input type="checkbox" id="widgetBand">
         </label>
       </div>
+      <div class="sec" id="liveBox" hidden>
+        <label for="liveBar"><span class="lt">الشريط الحي في شاشة القفل<small>قبل الإقامة بنصف ساعة: الصلاة والمسجد والعدّ، وحالة الصامت في المسجد</small></span>
+          <input type="checkbox" id="liveBar">
+        </label>
+      </div>
       <button class="rowBtn" id="screenBtn" hidden><span class="lt">🕌 وضع شاشة المسجد<small>الساعة والأوقات بشاشة كاملة، تبقى مضاءة</small></span><span class="val">افتح ‹</span></button>
     </div>
     <div class="updated" id="updated"></div>
@@ -1630,7 +1635,7 @@ function widgetData(c, name, full = false) {
       adhan[key] = PKEYS.map((pk, i) => c.prayers[i] && c.prayers[i].adhan || (t && t[pk] !== null ? hhmm(t[pk]) : ""));
     }
   }
-  return full ? { name, days, hijri, adhan, sun, ram, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, hnum: 0, hadj: settings.hijriAdj || 0 } } : { name, days };
+  return full ? { name, days, hijri, adhan, sun, ram, style: { alpha: settings.widgetAlpha || 0, band: settings.widgetBand !== false, live: settings.liveBar !== false, hnum: 0, hadj: settings.hijriAdj || 0 } } : { name, days };
 }
 let widgetOk = false, widgetSent = "", widgetAct = false;
 // زر القبلة في الودجت يفتح التطبيق ويترك طلباً نقرؤه هنا
@@ -3115,6 +3120,7 @@ if (Alarm) Alarm.features().then(f => {
   silentV5 = !!(f && f.silentV5);
   bgAll = !!(f && f.bgAll);
   adminCheckOk = !!(f && f.adminCheck);
+  $("liveBox").hidden = !(f && f.liveBar);
   syncAdminCheck();
   // الشاشة تبدأ من آخر موقع أخذه الجوال في الخلفية (إن كان أحدث)، فيظهر المسجد الصحيح فوراً قبل أن يصل GPS
   if (f && f.bgPos) Alarm.bgLastPos().then(r => {
@@ -3145,6 +3151,8 @@ $("widgetAlpha").value = String(settings.widgetAlpha);
 $("widgetBand").checked = settings.widgetBand;
 $("widgetAlpha").onchange = e => { settings.widgetAlpha = Number(e.target.value); store.set("settings", settings); syncWidget(); };
 $("widgetBand").onchange = e => { settings.widgetBand = e.target.checked; store.set("settings", settings); syncWidget(); };
+$("liveBar").checked = settings.liveBar !== false;
+$("liveBar").onchange = e => { settings.liveBar = e.target.checked; store.set("settings", settings); syncWidget(); };
 $("silentMin").value = String(settings.silentMin);
 // نص نتيجة فحص الصامت (من النظام الداخلي)
 function silentOutcome(r) {

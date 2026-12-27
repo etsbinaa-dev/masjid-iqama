@@ -138,6 +138,7 @@ public class PrayerWidget extends AppWidgetProvider {
     private static final int[] COL_T = { R.id.w_t0, R.id.w_t1, R.id.w_t2, R.id.w_t3, R.id.w_t4 };
 
     static void refresh(Context c) {
+        LiveBar.update(c);   // الشريط الحي يُحدَّث مع كل تحديث للودجت (حتى بلا ودجت على الشاشة)
         try {
             AppWidgetManager m = AppWidgetManager.getInstance(c);
             int[] ids = m.getAppWidgetIds(new ComponentName(c, PrayerWidget.class));
@@ -475,7 +476,9 @@ public class PrayerWidget extends AppWidgetProvider {
         return main;
     }
 
-    private static JSONObject load(Context c, String key) {
+    static JSONObject pickOf(Context c, JSONObject main) { return pick(c, main); }
+
+    static JSONObject load(Context c, String key) {
         try {
             String s = prefs(c).getString(key, null);
             return s == null ? null : new JSONObject(s);

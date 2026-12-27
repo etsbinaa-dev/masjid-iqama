@@ -165,6 +165,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("restoreRetry", true);
         r.put("adminCheck", true);
         r.put("silentVerify", true);
+        r.put("liveBar", true);
         call.resolve(r);
     }
 
