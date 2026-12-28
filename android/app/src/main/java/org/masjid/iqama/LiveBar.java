@@ -132,11 +132,16 @@ public class LiveBar extends BroadcastReceiver {
         if (icon != null) b.setLargeIcon(icon);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) b.setChronometerCountDown(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) b.setTimeoutAfter(Math.max(60_000L, target - now + 60_000L));
-        // طلب العرض «حيّاً» (أندرويد 16+): المفاتيح نفسها التي تضعها setRequestPromotedOngoing وsetShortCriticalText
-        Bundle x = new Bundle();
-        x.putBoolean("android.requestPromotedOngoing", true);
-        x.putString("android.shortCriticalText", chip);
-        b.addExtras(x);
+        // طلب العرض «حيّاً» في الشريط (أندرويد 16+، ويلزمه بناء التطبيق على مستوى 36)
+        if (Build.VERSION.SDK_INT >= 36) {
+            b.setRequestPromotedOngoing(true);
+            b.setShortCriticalText(chip);
+        } else {
+            Bundle x = new Bundle();
+            x.putBoolean("android.requestPromotedOngoing", true);
+            x.putString("android.shortCriticalText", chip);
+            b.addExtras(x);
+        }
         nm.notify(NOTIF_ID, b.build());
     }
 
