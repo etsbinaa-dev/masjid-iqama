@@ -141,6 +141,47 @@ public class LiveBar extends BroadcastReceiver {
         nm.notify(NOTIF_ID, b.build());
     }
 
+    /** تجربة فورية: إشعار حيّ بعدّ دقيقتين، يختفي وحده بعدهما. */
+    static void test(Context c) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        long now = System.currentTimeMillis(), at = now + 2 * 60_000L;
+        String hm = PrayerWidget.fmt12(PrayerWidget.hhmmOf(at));
+        post(c, nm, "تجربة الشريط الحي", "الإقامة " + hm, at, hm.replaceAll("\\s*[صم]$", ""), now, nameIcon(c, "العشاء"));
+    }
+
+    /** للتقرير: هل يسمح الجوال بالإشعارات الحية؟ وهل الإشعار الظاهر الآن قُبل حيّاً؟ */
+    static JSONObject status(Context c) {
+        JSONObject r = new JSONObject();
+        try {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            r.put("sdk", Build.VERSION.SDK_INT);
+            r.put("target", c.getApplicationInfo().targetSdkVersion);
+            if (nm == null) return r;
+            try { r.put("canPromote", (boolean) NotificationManager.class.getMethod("canPostPromotedNotifications").invoke(nm)); }
+            catch (Exception e) { r.put("canPromote", "n/a"); }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel ch = nm.getNotificationChannel(CH);
+                r.put("channel", ch == null ? "none" : String.valueOf(ch.getImportance()));
+            }
+            int flag = -1;
+            try { flag = Notification.class.getField("FLAG_PROMOTED_ONGOING").getInt(null); } catch (Exception ignored) {}
+            r.put("shown", false);
+            for (android.service.notification.StatusBarNotification sb : nm.getActiveNotifications()) {
+                if (sb.getId() != NOTIF_ID) continue;
+                Notification n = sb.getNotification();
+                r.put("shown", true);
+                r.put("promoted", flag == -1 ? "n/a" : String.valueOf((n.flags & flag) != 0));
+                try { r.put("promotable", (boolean) Notification.class.getMethod("hasPromotableCharacteristics").invoke(n)); }
+                catch (Exception e) { r.put("promotable", "n/a"); }
+                r.put("title", String.valueOf(n.extras.getCharSequence(Notification.EXTRA_TITLE)));
+            }
+        } catch (Exception e) {
+            try { r.put("error", String.valueOf(e.getMessage())); } catch (Exception ignored) {}
+        }
+        return r;
+    }
+
     private static PendingIntent alarmIntent(Context c) {
         Intent i = new Intent(c, LiveBar.class).setAction(ACTION);
         return PendingIntent.getBroadcast(c, 7720, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

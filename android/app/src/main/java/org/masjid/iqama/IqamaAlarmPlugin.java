@@ -167,6 +167,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("silentVerify", true);
         r.put("liveBar", true);
         r.put("apkInstall", true);
+        r.put("liveTest", true);
         call.resolve(r);
     }
 
@@ -328,6 +329,19 @@ public class IqamaAlarmPlugin extends Plugin {
      * تحديث بضغطتين: ينزّل ملف التطبيق إلى ذاكرة التطبيق المؤقتة، ثم يفتح نافذة التثبيت في أندرويد.
      * أول مرة قد يطلب أندرويد السماح للتطبيق بتثبيت التحديثات: نفتح تلك الصفحة ونرجع {perm:true}.
      */
+    /** الشريط الحي: تجربة فورية، وحالته للتقرير. */
+    @PluginMethod
+    public void liveBarTest(PluginCall call) {
+        LiveBar.test(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void liveBarStatus(PluginCall call) {
+        try { call.resolve(JSObject.fromJSONObject(LiveBar.status(getContext()))); }
+        catch (Exception e) { call.reject(String.valueOf(e.getMessage())); }
+    }
+
     @PluginMethod
     public void installApk(PluginCall call) {
         final String url = call.getString("url", "");

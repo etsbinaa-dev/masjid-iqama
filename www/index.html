@@ -886,6 +886,7 @@
       <div class="silentStat" id="silentStat" hidden></div>
       <button class="moreBtn" id="silentTest" hidden>اختبر الآن وأنت داخل المسجد ‹</button>
       <button class="moreBtn" id="silentSim" hidden>🧪 تجربة هنا: اعتبر مكاني مسجداً (دقيقة واحدة) ‹</button>
+      <button class="moreBtn" id="liveTest" hidden>🧪 جرّب الشريط الحي الآن (دقيقتان) ‹</button>
       <button class="moreBtn" id="diagCopy">📋 نسخ التقرير كاملاً ‹</button>
       <div class="updated" id="diagCopyMsg"></div>
       <textarea id="diagText" hidden readonly dir="auto" style="width:100%;height:12rem;font-size:.75rem"></textarea>
@@ -3134,6 +3135,8 @@ if (Alarm) Alarm.features().then(f => {
   adminCheckOk = !!(f && f.adminCheck);
   $("liveBox").hidden = !(f && f.liveBar);
   apkInstallOk = !!(f && f.apkInstall);
+  liveTestOk = !!(f && f.liveTest);
+  $("liveTest").hidden = !liveTestOk;
   syncAdminCheck();
   // الشاشة تبدأ من آخر موقع أخذه الجوال في الخلفية (إن كان أحدث)، فيظهر المسجد الصحيح فوراً قبل أن يصل GPS
   if (f && f.bgPos) Alarm.bgLastPos().then(r => {
@@ -3367,6 +3370,7 @@ async function buildDiagReport() {
     await call("bgLog", () => Alarm.bgLog());
     await call("missLog", () => Alarm.missLog());
     await call("silentExclusions", () => Alarm.silentExclusions());
+    if (liveTestOk) await call("liveBar", () => Alarm.liveBarStatus());
   }
   return out.join("\n");
 }
@@ -4064,7 +4068,12 @@ async function checkUpdate() {
   }
 }
 // يفتح رابط التحميل في المتصفح، ثم يفتح الشخص الملف ويضغط "تثبيت"
-let readyBundle = null, apkInstallOk = false, apkBusy = false;
+let readyBundle = null, apkInstallOk = false, apkBusy = false, liveTestOk = false;
+$("liveTest").onclick = async () => {
+  const b = $("liveTest");
+  try { await Alarm.liveBarTest(); b.textContent = "✓ أُرسل · أطفئ الشاشة وانظر إلى شاشة القفل، ثم أرسل التقرير"; }
+  catch { b.textContent = "تعذّرت التجربة"; }
+};
 $("updateBar").onclick = async () => {
   if (readyBundle && Updater) { try { await Updater.set({ id: readyBundle }); return; } catch {} }   // يعيد تحميل التطبيق بالنسخة الجديدة
   // تحديث بضغطتين (النظام الداخلي 59+): ينزّل الملف داخل التطبيق ويفتح نافذة التثبيت مباشرة
