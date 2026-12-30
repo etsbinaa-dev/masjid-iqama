@@ -168,6 +168,7 @@ public class IqamaAlarmPlugin extends Plugin {
         r.put("liveBar", true);
         r.put("apkInstall", true);
         r.put("liveTest", true);
+        r.put("silentZr", true);
         call.resolve(r);
     }
 

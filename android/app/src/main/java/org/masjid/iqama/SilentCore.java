@@ -22,6 +22,7 @@ final class SilentCore {
     static final int WIN_BEFORE = 10, WIN_AFTER = 15;
     // الجمعة: وقتها المسجّل هو بدء الخطبة، فيرجع الصوت بعد 30 دقيقة منه، ويصمت لمن وصل حتى قبيل ذلك
     static final int FRIDAY_MIN = 30, FRIDAY_AFTER = 27;
+    static final long MIN_FROM_ARRIVAL_MS = 10 * 60_000L;
     // المراقبة تبدأ قبل أبكر إقامة في المدينة بنصف ساعة
     static final int WATCH_BEFORE = 30;
     // بعد الخروج ورجوع الصوت: لا صمت لنفس الإقامة 45 دقيقة (مررت بالسيارة أمام المسجد)
@@ -252,6 +253,8 @@ final class SilentCore {
                 int mins = friday ? FRIDAY_MIN : (silentMin <= 0 ? 15 : silentMin);
                 o.until = atMin(day0, inIq + mins);
                 if (o.until - now >= 2 * 60_000L) {
+                    // وصلت متأخراً: يبقى صامتاً 10 دقائق على الأقل من وصولك (لا يرنّ وأنت ما زلت تصلي)
+                    o.until = Math.max(o.until, now + MIN_FROM_ARRIVAL_MS);
                     o.act = "silence";
                     o.why = "silence";
                 } else {

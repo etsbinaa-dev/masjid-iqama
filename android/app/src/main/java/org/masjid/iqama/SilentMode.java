@@ -445,11 +445,16 @@ final class SilentMode {
         if (dnd && nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             // التجربة على سامسونج: إرجاع وضع الرنين من الصامت يُرفض. فنستعمل «عدم الإزعاج» (المنبّهات فقط):
             // يكتم المكالمات والإشعارات والاهتزاز، ولا نغيّر وضع الرنين أبداً، وإطفاؤه مضمون بنفس الإذن
-            try {
-                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS);
-            } catch (Exception e) {
-                return null;
+            // أندرويد 10+: وضع خاص بالتطبيق «الصامت في المسجد» نشغّله ونطفئه بأنفسنا (إطفاؤه مضمون، ولا يختلط بأوضاع أخرى)
+            boolean zr = zrSet(c, true);
+            if (!zr) {
+                try {
+                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS);
+                } catch (Exception e) {
+                    return null;
+                }
             }
+            sp.edit().putBoolean("zr", zr).apply();
             how = "dnd";
             mode = "silent";
         } else {
@@ -505,10 +510,43 @@ final class SilentMode {
         }, SIL_VERIFY_MS[attempt]);
     }
 
+    private static final String ZR_URI = "condition://org.masjid.iqama/silent";
+
+    /** وضع التطبيق «الصامت في المسجد» (أندرويد 10+): ينشئه مرة واحدة، ثم يشغّله أو يطفئه. يرجع true إن نجح. */
+    static boolean zrSet(Context c, boolean on) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !policyGranted(c)) return false;
+        try {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            if (nm == null) return false;
+            SharedPreferences sp = c.getSharedPreferences(PREFS, 0);
+            String id = sp.getString("zrId", null);
+            android.app.AutomaticZenRule rule = id == null ? null : nm.getAutomaticZenRule(id);
+            if (rule == null) {
+                if (!on) return false;
+                android.net.Uri uri = android.net.Uri.parse(ZR_URI);
+                rule = new android.app.AutomaticZenRule("الصامت في المسجد", null,
+                    new android.content.ComponentName(c, MainActivity.class), uri, null,
+                    NotificationManager.INTERRUPTION_FILTER_ALARMS, true);
+                id = nm.addAutomaticZenRule(rule);
+                if (id == null) return false;
+                sp.edit().putString("zrId", id).apply();
+            } else if (!rule.isEnabled() && on) {
+                rule.setEnabled(true);
+                nm.updateAutomaticZenRule(id, rule);
+            }
+            nm.setAutomaticZenRuleState(id, new android.service.notification.Condition(android.net.Uri.parse(ZR_URI),
+                "الصامت في المسجد", on ? android.service.notification.Condition.STATE_TRUE : android.service.notification.Condition.STATE_FALSE));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** يعيد تفعيل «عدم الإزعاج»: المنبّهات فقط، ثم الأولوية إن رُفض. */
     private static void reapplySilent(Context c, int attempt) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !policyGranted(c)) return;
+        if (c.getSharedPreferences(PREFS, 0).getBoolean("zr", false) && zrSet(c, true)) return;
         try {
             nm.setInterruptionFilter(attempt % 2 == 1 ? NotificationManager.INTERRUPTION_FILTER_PRIORITY : NotificationManager.INTERRUPTION_FILTER_ALARMS);
         } catch (Exception ignored) {
@@ -598,10 +636,11 @@ final class SilentMode {
         // رجع الصوت (خروج، أو بيدك، أو انتهت المدة): لا صمت مرة أخرى لنفس الإقامة
         sp.edit().putInt("leftIq", sp.getInt("silIq", -1)).putLong("leftWhen", System.currentTimeMillis()).remove("awayAt").apply();
         SilentEngine.armAt(c, System.currentTimeMillis() + 60_000L);
-        sp.edit().remove("before").remove("set").remove("filter").remove("until").remove("ringVol").remove("how")
-            .putInt("tgtRinger", before).putInt("tgtFilter", filter).putInt("tgtVol", ringVol).putString("tgtHow", how)
+        boolean zr = sp.getBoolean("zr", false);
+        sp.edit().remove("before").remove("set").remove("filter").remove("until").remove("ringVol").remove("how").remove("zr")
+            .putBoolean("tgtZr", zr).putInt("tgtRinger", before).putInt("tgtFilter", filter).putInt("tgtVol", ringVol).putString("tgtHow", how)
             .putLong("tgtAt", System.currentTimeMillis()).putInt("tgtTry", 0).remove("tgtOk").apply();
-        enforce(c, 0, new StringBuilder(how), done);
+        enforce(c, 0, new StringBuilder(how).append(zr ? "+zr" : ""), done);
     }
 
     /** مواعيد الإرجاع الاحتياطي بالدقائق بعد موعد الإرجاع: يعيد المحاولة ما دام الصوت لم يرجع. */
@@ -664,6 +703,8 @@ final class SilentMode {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         boolean canZen = nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && policyGranted(c);
+        // وضع التطبيق: نطفئه في كل محاولة أولاً (ثم الطرق القديمة تطفئ أي «عدم إزعاج» بقي من النسخ السابقة)
+        if (sp.getBoolean("tgtZr", false) || sp.contains("zrId")) zrSet(c, false);
         if (attempt == 0) {
             // المحاولة الأولى: نطفئ «عدم الإزعاج» فقط، ونترك الرنين حتى يطبّق النظام الإطفاء
             if (filter > 0 && canZen) {
