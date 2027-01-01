@@ -501,11 +501,11 @@ final class SilentMode {
             boolean ok = f < 0 || f > NotificationManager.INTERRUPTION_FILTER_ALL;
             dbg.append(attempt == 0 ? "" : " · ").append(attempt + 1).append(":f").append(f);
             if (ok || attempt + 1 >= SIL_VERIFY_MS.length) {
-                try { hist(c, new JSONObject().put("k", "v").put("ok", ok).put("d", dbg.toString())); } catch (Exception ignored) {}
+                try { hist(c, new JSONObject().put("k", "v").put("ok", ok).put("d", dbg.toString() + zrInfo(c))); } catch (Exception ignored) {}
                 if (done != null) try { done.run(); } catch (Exception ignored) {}
                 return;
             }
-            reapplySilent(c, attempt);
+            reapplySilent(c, attempt == 0 ? 2 : 1);   // وضع التطبيق لم يُطبَّق: الطريقة القديمة، المنبّهات فقط ثم الأولوية
             verifySilent(c, attempt + 1, dbg, done);
         }, SIL_VERIFY_MS[attempt]);
     }
@@ -542,11 +542,28 @@ final class SilentMode {
         }
     }
 
+    /** للتشخيص: حالة وضع التطبيق (مفعّل في الإعدادات؟ وحالته الآن في أندرويد 15+). */
+    private static String zrInfo(Context c) {
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "";
+            String id = c.getSharedPreferences(PREFS, 0).getString("zrId", null);
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            if (id == null || nm == null) return " zr:-";
+            android.app.AutomaticZenRule r = nm.getAutomaticZenRule(id);
+            if (r == null) return " zr:gone";
+            String st = Build.VERSION.SDK_INT >= 35 ? String.valueOf(nm.getAutomaticZenRuleState(id)) : "?";
+            return " zr:" + (r.isEnabled() ? "on" : "off") + "/" + st;
+        } catch (Exception e) {
+            return " zr:err";
+        }
+    }
+
     /** يعيد تفعيل «عدم الإزعاج»: المنبّهات فقط، ثم الأولوية إن رُفض. */
     private static void reapplySilent(Context c, int attempt) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !policyGranted(c)) return;
-        if (c.getSharedPreferences(PREFS, 0).getBoolean("zr", false) && zrSet(c, true)) return;
+        // المحاولة الأولى بوضع التطبيق، وإن لم يصمت الجوال فالطريقة القديمة (الإرجاع يطفئ الطريقتين معاً)
+        if (attempt == 0 && c.getSharedPreferences(PREFS, 0).getBoolean("zr", false) && zrSet(c, true)) return;
         try {
             nm.setInterruptionFilter(attempt % 2 == 1 ? NotificationManager.INTERRUPTION_FILTER_PRIORITY : NotificationManager.INTERRUPTION_FILTER_ALARMS);
         } catch (Exception ignored) {
@@ -560,8 +577,8 @@ final class SilentMode {
         if (System.currentTimeMillis() >= sp.getLong("until", 0)) return;
         int f = zenNow(c);
         if (f < 0 || f > NotificationManager.INTERRUPTION_FILTER_ALL) return;
-        reapplySilent(c, 0);
-        try { hist(c, new JSONObject().put("k", "v").put("ok", zenNow(c) > NotificationManager.INTERRUPTION_FILTER_ALL).put("d", "⟲ f" + f + "→" + zenNow(c))); } catch (Exception ignored) {}
+        reapplySilent(c, 2);   // الطريقة القديمة مباشرة (المنبّهات فقط)
+        try { hist(c, new JSONObject().put("k", "v").put("ok", zenNow(c) > NotificationManager.INTERRUPTION_FILTER_ALL).put("d", "⟲ f" + f + "→" + zenNow(c) + zrInfo(c))); } catch (Exception ignored) {}
     }
 
     /** موعد الإرجاع، وإرجاع احتياطي بعده بدقيقة، وإشعار «الجوال صامت» فيه زر «أرجع الصوت الآن». */
