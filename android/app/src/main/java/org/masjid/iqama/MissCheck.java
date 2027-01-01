@@ -50,7 +50,12 @@ final class MissCheck {
                 if (nd > IN_MOSQUE_STRICT_M && nd <= IN_MOSQUE_M) {
                     Locator.getPrecise(c, 30_000L, 15f, (p, ps) -> {
                         try {
-                            if (p != null) decide(c, a, p, firedAt, IN_MOSQUE_STRICT_M);
+                            // القراءة المتصلة فقط إن كانت دقتها معقولة (داخل البيت قد تأتي قراءة أبراج خطؤها كيلومترات)،
+                            // وإلا آخر قراءة جيدة لمحرك الصامت في الدقائق الثلاث الأخيرة، أيهما أدق
+                            Location use = p != null && !(p.hasAccuracy() && p.getAccuracy() > MAX_ACC) ? p : null;
+                            Location saved = recentGood(c);
+                            if (saved != null && (use == null || saved.getAccuracy() < use.getAccuracy())) use = saved;
+                            if (use != null) decide(c, a, use, firedAt, IN_MOSQUE_STRICT_M);
                             else decide(c, a, loc, firedAt, IN_MOSQUE_M);
                         } catch (Exception e) {
                             log(c, "error", a.optString("prayer"), -1, "");
@@ -73,6 +78,22 @@ final class MissCheck {
     }
 
     private static final float IN_MOSQUE_STRICT_M = 50f;
+    private static volatile float lastAcc = -1;
+
+    /** آخر موقع حفظه محرك الصامت: إن كان عمره 3 دقائق أو أقل ودقته 50 م أو أفضل. */
+    private static Location recentGood(Context c) {
+        try {
+            JSONObject j = SilentMode.lastPos(c);
+            if (!j.has("at") || System.currentTimeMillis() - j.optLong("at") > 3 * 60_000L || j.optInt("acc", 9999) > 50) return null;
+            Location l = new Location("saved");
+            l.setLatitude(j.optDouble("lat"));
+            l.setLongitude(j.optDouble("lng"));
+            l.setAccuracy(j.optInt("acc"));
+            return l;
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     private static float nearest(JSONObject a, Location here) {
         JSONArray g = a.optJSONArray("g");
@@ -89,6 +110,7 @@ final class MissCheck {
     }
 
     private static void decide(Context c, JSONObject a, Location here, long firedAt, float inM) throws Exception {
+        lastAcc = here.hasAccuracy() ? here.getAccuracy() : -1;
         JSONArray g = a.optJSONArray("g"), groups = a.optJSONArray("groups");
         if (g == null || groups == null) return;
         float[] d = new float[1];
@@ -195,6 +217,8 @@ final class MissCheck {
             r.put("prayer", prayer);
             r.put("dist", dist);
             r.put("mosque", mosque);
+            if (lastAcc >= 0) r.put("acc", Math.round(lastAcc));
+            lastAcc = -1;
             c.getSharedPreferences("iqama_miss", Context.MODE_PRIVATE).edit().putString("last", r.toString()).apply();
         } catch (Exception ignored) {
         }

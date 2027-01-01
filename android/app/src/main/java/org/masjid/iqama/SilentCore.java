@@ -27,6 +27,7 @@ final class SilentCore {
     static final int WATCH_BEFORE = 30;
     // بعد الخروج ورجوع الصوت: لا صمت لنفس الإقامة 45 دقيقة (مررت بالسيارة أمام المسجد)
     static final long AFTER_LEFT_MS = 45 * 60_000L;
+    static final long PRAYED_MS = 40 * 60_000L;
     // حدود معقولة لكل صلاة بالدقائق: الفجر، الظهر والجمعة، العصر، المغرب، العشاء
     static final int[] LO = {180, 660, 840, 960, 1080};
     static final int[] HI = {600, 960, 1110, 1230, 1439};
@@ -245,7 +246,9 @@ final class SilentCore {
             o.d = (float) inD;
             if (excluded) {
                 o.why = "excluded";
-            } else if (s.leftIq == inIq && now - s.leftWhen < AFTER_LEFT_MS) {
+            } else if ((s.leftIq == inIq && now - s.leftWhen < AFTER_LEFT_MS)
+                    // صليت هذه الصلاة للتو في مسجد آخر (إقامته قريبة من هذه): مررت بمسجد وأنت راجع، فلا صمت
+                    || (s.leftIq >= 0 && Math.abs(s.leftIq - inIq) <= 45 && now - s.leftWhen < PRAYED_MS)) {
                 o.why = "afterLeft";
             } else {
                 // يرجع الصوت بعد الإقامة بالمدة المختارة (15 دقيقة عادةً)، والجمعة بعد 30 دقيقة من بدء الخطبة

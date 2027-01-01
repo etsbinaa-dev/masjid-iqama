@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
@@ -133,6 +134,10 @@ public class AlarmReceiver extends BroadcastReceiver {
             if (last != null && now - last < 60_000L) return;
             lastFired.put(a.optInt("id"), now);
         }
+        // الجوال صامت منّا في المسجد الآن: أنت في المسجد أصلاً، فلا يرنّ تنبيه الإقامة
+        // (الصامت يترك المنبّهات تعمل، وتنبيهنا يعمل كمنبّه، فكان يرنّ في الصلاة)
+        SharedPreferences silSp = c.getSharedPreferences("iqama_silent", Context.MODE_PRIVATE);
+        if (silSp.contains("before") && silSp.getLong("until", 0) > now) return;
         String sound = a.optString("sound", "hayya");
         // صوت طويل من ملف (مثل الأذان كاملاً للفجر): تشغّله خدمة أمامية بإشعارها الخاص.
         // إن لم يوجد الملف أو تعذّر بدء الخدمة نرجع إلى «حي على الصلاة»
